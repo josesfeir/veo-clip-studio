@@ -1,10 +1,10 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { HttpError, json, requireUser, route } from "@/lib/api";
 import { db, schema } from "@/lib/db";
-import { createPost, listIntegrations, uploadVideoFromUrl } from "@/lib/postiz";
+import { runPublication } from "@/lib/publisher";
 
-// Subir el vídeo a Postiz puede tardar: margen amplio en Vercel.
+// Subir el vídeo a las redes puede tardar: margen amplio en Vercel.
 export const maxDuration = 300;
 
 export const GET = route(async () => {
@@ -25,19 +25,22 @@ export const GET = route(async () => {
 
 const body = z.object({
   clipId: z.uuid(),
-  integrationIds: z.array(z.string().min(1)).min(1),
-  content: z.string().min(1).max(5000),
+  accountIds: z.array(z.uuid()).min(1),
+  content: z.string().min(1).max(2200),
   title: z.string().max(100).optional(),
   scheduledAt: z.iso.datetime({ offset: true }).optional(),
-  tiktokPrivacy: z
-    .enum(["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "SELF_ONLY"])
-    .optional(),
-  tiktokMethod: z.enum(["DIRECT_POST", "UPLOAD"]).optional(),
+  tiktokPrivacy: z.string().max(40).optional(),
+  tiktokMode: z.enum(["direct", "draft"]).optional(),
+  tiktokAllowComments: z.boolean().optional(),
   youtubeVisibility: z.enum(["public", "unlisted", "private"]).optional(),
-  instagramPostType: z.enum(["post", "story"]).optional(),
 });
 
-/** Publica (o programa) un clip aprobado en uno o varios canales de Postiz. */
+/**
+ * Publica (o programa) un clip aprobado en las cuentas elegidas.
+ * - Sin fecha: se publica ahora.
+ * - YouTube con fecha: se sube ya y YouTube lo publica a esa hora (publishAt).
+ * - TikTok/Instagram con fecha: se guarda y lo publica el cron (/api/cron/publish).
+ */
 export const POST = route(async (req) => {
   const userId = await requireUser();
   const input = body.parse(await req.json());
@@ -51,56 +54,39 @@ export const POST = route(async (req) => {
     throw new HttpError(400, "El clip debe estar exportado y aprobado antes de publicarse");
   }
 
-  const all = await listIntegrations();
-  const targets = all.filter((i) => input.integrationIds.includes(i.id));
-  if (targets.length !== input.integrationIds.length) {
-    throw new HttpError(400, "Algún canal no existe en Postiz");
-  }
+  const accounts = await db()
+    .select()
+    .from(schema.socialAccounts)
+    .where(and(eq(schema.socialAccounts.ownerId, userId), inArray(schema.socialAccounts.id, input.accountIds)));
+  if (accounts.length !== input.accountIds.length) throw new HttpError(400, "Alguna cuenta ya no está conectada");
 
-  const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : undefined;
-  const media = await uploadVideoFromUrl(clip.processedUrl, `${clip.id}.mp4`);
+  const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : null;
+  if (scheduledAt && scheduledAt.getTime() < Date.now() - 60_000) throw new HttpError(400, "La fecha programada ya pasó");
 
   const results = [];
-  for (const integration of targets) {
+  for (const account of accounts) {
     const [pub] = await db()
       .insert(schema.publications)
       .values({
         ownerId: userId,
         clipId: clip.id,
-        integrationId: integration.id,
-        integrationName: integration.name,
-        platform: integration.identifier,
+        accountId: account.id,
+        accountName: account.name,
+        platform: account.platform,
+        title: input.title ?? clip.title,
         content: input.content,
+        options: {
+          tiktokPrivacy: input.tiktokPrivacy,
+          tiktokMode: input.tiktokMode,
+          tiktokAllowComments: input.tiktokAllowComments,
+          youtubeVisibility: input.youtubeVisibility,
+        },
         scheduledAt,
-        status: "pending",
+        status: "scheduled",
       })
       .returning();
-    try {
-      const postId = await createPost({
-        integration,
-        content: input.content,
-        media,
-        scheduledAt,
-        options: { ...input, title: input.title ?? clip.title },
-      });
-      const [done] = await db()
-        .update(schema.publications)
-        .set({ status: scheduledAt ? "scheduled" : "published", postizPostId: postId })
-        .where(eq(schema.publications.id, pub.id))
-        .returning();
-      results.push(done);
-    } catch (err) {
-      const [failed] = await db()
-        .update(schema.publications)
-        .set({ status: "error", errorMessage: err instanceof Error ? err.message : String(err) })
-        .where(eq(schema.publications.id, pub.id))
-        .returning();
-      results.push(failed);
-    }
-  }
-
-  if (results.some((r) => r.status !== "error")) {
-    await db().update(schema.clips).set({ status: "published" }).where(eq(schema.clips.id, clip.id));
+    const publishNow = !scheduledAt || account.platform === "youtube";
+    results.push(publishNow ? await runPublication(pub.id) : pub);
   }
   return json({ publications: results }, { status: 201 });
 });

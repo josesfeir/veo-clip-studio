@@ -75,6 +75,8 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   published: { label: "Publicado", cls: "bg-violet-500/15 text-violet-300" },
   pending: { label: "Pendiente", cls: "bg-amber-500/15 text-amber-300" },
   scheduled: { label: "Programado", cls: "bg-sky-500/15 text-sky-300" },
+  sending: { label: "Enviando", cls: "bg-amber-500/15 text-amber-300" },
+  processing: { label: "Procesando", cls: "bg-amber-500/15 text-amber-300" },
   error: { label: "Error", cls: "bg-red-500/15 text-red-300" },
 };
 

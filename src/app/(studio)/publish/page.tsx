@@ -1,53 +1,53 @@
 "use client";
 
-import { Send, Sparkles } from "lucide-react";
+import { ExternalLink, Send, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Card, cn, Empty, ErrorNote, Field, Input, PageHeader, Select, Spinner, StatusBadge, Textarea } from "@/components/ui";
 import { api } from "@/lib/client/http";
-import type { ClipDTO, IntegrationDTO, PublicationDTO } from "@/lib/types";
+import type { ClipDTO, PublicationDTO, SocialAccountDTO } from "@/lib/types";
 
 type Row = { publication: PublicationDTO; clipTitle: string; thumbnailUrl: string | null };
+type CreatorInfo = { creator_nickname: string; privacy_level_options: string[]; max_video_post_duration_sec: number; comment_disabled: boolean };
 
-const PLATFORM_LABEL: Record<string, string> = {
-  tiktok: "TikTok",
-  youtube: "YouTube",
-  instagram: "Instagram",
-  "instagram-standalone": "Instagram",
+const PLATFORM_LABEL: Record<string, string> = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram" };
+const PRIVACY_LABEL: Record<string, string> = {
+  PUBLIC_TO_EVERYONE: "Pública",
+  FOLLOWER_OF_CREATOR: "Seguidores",
+  MUTUAL_FOLLOW_FRIENDS: "Amigos",
+  SELF_ONLY: "Solo yo",
 };
 
 export default function PublishPage() {
   const [clips, setClips] = useState<ClipDTO[] | null>(null);
-  const [integrations, setIntegrations] = useState<IntegrationDTO[] | null>(null);
-  const [postizError, setPostizError] = useState<string | null>(null);
+  const [accounts, setAccounts] = useState<SocialAccountDTO[] | null>(null);
   const [history, setHistory] = useState<Row[]>([]);
   const [clipId, setClipId] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [content, setContent] = useState("");
   const [title, setTitle] = useState("");
   const [schedule, setSchedule] = useState("");
-  const [tiktokPrivacy, setTiktokPrivacy] = useState("PUBLIC_TO_EVERYONE");
-  const [tiktokMethod, setTiktokMethod] = useState("DIRECT_POST");
+  const [tiktokMode, setTiktokMode] = useState<"direct" | "draft">("direct");
+  const [tiktokPrivacy, setTiktokPrivacy] = useState("");
+  const [tiktokComments, setTiktokComments] = useState(false);
+  const [creator, setCreator] = useState<CreatorInfo | null>(null);
   const [youtubeVisibility, setYoutubeVisibility] = useState("public");
   const [busy, setBusy] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [okMessage, setOkMessage] = useState<string | null>(null);
 
-  const loadHistory = () =>
-    api<{ publications: Row[] }>("/api/publications").then((r) => setHistory(r.publications)).catch(() => {});
+  const loadHistory = () => api<{ publications: Row[] }>("/api/publications").then((r) => setHistory(r.publications)).catch(() => {});
 
   useEffect(() => {
     Promise.all([api<{ clips: ClipDTO[] }>("/api/clips?status=approved"), api<{ clips: ClipDTO[] }>("/api/clips?status=published")])
       .then(([a, p]) => setClips([...a.clips, ...p.clips]))
       .catch((e) => setError(e.message));
-    api<{ integrations: IntegrationDTO[] }>("/api/postiz/integrations")
-      .then((r) => setIntegrations(r.integrations))
-      .catch((e) => {
-        setIntegrations([]);
-        setPostizError(e.message);
-      });
-    loadHistory();
+    api<{ accounts: SocialAccountDTO[] }>("/api/social/accounts")
+      .then((r) => setAccounts(r.accounts))
+      .catch(() => setAccounts([]));
+    // Publica lo programado que ya toque y luego carga el historial.
+    api("/api/publications/run", { method: "POST" }).catch(() => {}).finally(loadHistory);
   }, []);
 
   const clip = clips?.find((c) => c.id === clipId);
@@ -55,10 +55,22 @@ export default function PublishPage() {
     if (clip) setTitle((t) => t || clip.title);
   }, [clip]);
 
-  const platforms = useMemo(
-    () => new Set(integrations?.filter((i) => selected.includes(i.id)).map((i) => i.identifier)),
-    [integrations, selected],
-  );
+  const chosen = useMemo(() => accounts?.filter((a) => selected.includes(a.id)) ?? [], [accounts, selected]);
+  const platforms = new Set(chosen.map((a) => a.platform));
+  const tiktokAccount = chosen.find((a) => a.platform === "tiktok");
+
+  // Normas de TikTok: mostrar el nombre de la cuenta y sus opciones de privacidad, sin valor por defecto.
+  useEffect(() => {
+    setCreator(null);
+    setTiktokPrivacy("");
+    if (!tiktokAccount) return;
+    api<CreatorInfo>(`/api/social/creator-info?accountId=${tiktokAccount.id}`)
+      .then(setCreator)
+      .catch((e) => setError(e.message));
+  }, [tiktokAccount?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const tooLongForTikTok =
+    !!creator && !!clip?.edit && (clip.edit.trimEnd - clip.edit.trimStart) / clip.edit.playbackRate > creator.max_video_post_duration_sec;
 
   async function generate() {
     if (!clipId) return;
@@ -85,18 +97,21 @@ export default function PublishPage() {
         method: "POST",
         json: {
           clipId,
-          integrationIds: selected,
+          accountIds: selected,
           content,
           title: title || undefined,
           scheduledAt: schedule ? new Date(schedule).toISOString() : undefined,
-          tiktokPrivacy,
-          tiktokMethod,
+          tiktokMode,
+          tiktokPrivacy: tiktokPrivacy || undefined,
+          tiktokAllowComments: tiktokComments,
           youtubeVisibility,
         },
       });
       const failed = r.publications.filter((p) => p.status === "error");
-      if (failed.length) setError(`${failed.length} canal(es) fallaron: ${failed.map((f) => f.errorMessage).join(" · ")}`);
-      else setOkMessage(schedule ? "Publicación programada en Postiz." : "Enviado a Postiz para publicar.");
+      if (failed.length) setError(failed.map((f) => `${f.accountName}: ${f.errorMessage}`).join(" · "));
+      if (failed.length < r.publications.length) {
+        setOkMessage(schedule ? "Publicación programada." : "¡Publicado! Revisa el historial para ver los enlaces.");
+      }
       loadHistory();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al publicar");
@@ -105,9 +120,14 @@ export default function PublishPage() {
     }
   }
 
+  const needsPrivacy = platforms.has("tiktok") && tiktokMode === "direct" && !tiktokPrivacy;
+  const canPublish =
+    !!clipId && selected.length > 0 && content.trim().length > 0 && !needsPrivacy && !tooLongForTikTok &&
+    !(platforms.has("youtube") && title.trim().length < 2);
+
   return (
     <>
-      <PageHeader title="Publicar" subtitle="Envía clips aprobados a tus canales conectados en Postiz." />
+      <PageHeader title="Publicar" subtitle="Publica clips aprobados directamente en tus redes." />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <Card className="flex flex-col gap-4">
           {!clips && <Spinner />}
@@ -131,36 +151,34 @@ export default function PublishPage() {
                   ))}
                 </Select>
               </Field>
-              {clip?.processedUrl && (
-                <video src={clip.processedUrl} controls playsInline className="mx-auto max-h-72 rounded-xl bg-black" />
-              )}
+              {clip?.processedUrl && <video src={clip.processedUrl} controls playsInline className="mx-auto max-h-72 rounded-xl bg-black" />}
 
-              <Field label="Canales (Postiz)">
-                {integrations === null ? (
+              <Field label="Cuentas">
+                {accounts === null ? (
                   <Spinner />
-                ) : integrations.length === 0 ? (
+                ) : accounts.length === 0 ? (
                   <p className="text-sm text-muted">
-                    {postizError ?? "No hay canales conectados en Postiz."}{" "}
-                    <Link href="/settings" className="text-accent">
-                      Ver ajustes
+                    No has conectado ninguna red.{" "}
+                    <Link href="/settings#redes" className="text-accent">
+                      Conectar en Ajustes
                     </Link>
                   </p>
                 ) : (
                   <div className="grid gap-2 sm:grid-cols-2">
-                    {integrations.map((i) => (
+                    {accounts.map((a) => (
                       <button
-                        key={i.id}
+                        key={a.id}
                         type="button"
-                        onClick={() => setSelected((s) => (s.includes(i.id) ? s.filter((x) => x !== i.id) : [...s, i.id]))}
+                        onClick={() => setSelected((s) => (s.includes(a.id) ? s.filter((x) => x !== a.id) : [...s, a.id]))}
                         className={cn(
                           "flex min-h-12 items-center gap-3 rounded-xl border px-3 text-left text-sm transition",
-                          selected.includes(i.id) ? "border-accent bg-accent/10" : "border-line bg-bg",
+                          selected.includes(a.id) ? "border-accent bg-accent/10" : "border-line bg-bg",
                         )}
                       >
-                        {i.picture ? <img src={i.picture} alt="" className="size-7 rounded-full" /> : <span className="size-7 rounded-full bg-panel-2" />}
+                        {a.avatarUrl ? <img src={a.avatarUrl} alt="" className="size-7 rounded-full" /> : <span className="size-7 rounded-full bg-panel-2" />}
                         <span className="min-w-0">
-                          <span className="block truncate font-medium">{i.name}</span>
-                          <span className="text-xs text-muted">{PLATFORM_LABEL[i.identifier] ?? i.identifier}</span>
+                          <span className="block truncate font-medium">{a.name}</span>
+                          <span className="text-xs text-muted">{PLATFORM_LABEL[a.platform]}</span>
                         </span>
                       </button>
                     ))}
@@ -168,15 +186,11 @@ export default function PublishPage() {
                 )}
               </Field>
 
-              <div className="flex items-end gap-2">
-                <div className="flex-1">
-                  <Field label="Título" hint="YouTube lo exige (2-100 caracteres); TikTok usa hasta 90.">
-                    <Input value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} />
-                  </Field>
-                </div>
-              </div>
+              <Field label="Título" hint="YouTube lo exige (2-100 caracteres). En TikTok e Instagram se usa el texto.">
+                <Input value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} />
+              </Field>
               <Field label="Texto de la publicación">
-                <Textarea rows={5} value={content} onChange={(e) => setContent(e.target.value)} placeholder="¡Qué golazo! ⚽🔥 #futbol" />
+                <Textarea rows={5} maxLength={2200} value={content} onChange={(e) => setContent(e.target.value)} placeholder="¡Qué golazo! ⚽🔥 #futbol" />
               </Field>
               <Button onClick={generate} loading={aiBusy} disabled={!clipId}>
                 <Sparkles className="size-4" /> Escribir con IA
@@ -186,46 +200,64 @@ export default function PublishPage() {
         </Card>
 
         <Card className="flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start">
-          <Field label="Programar (opcional)" hint="Vacío = publicar ahora.">
+          <Field label="Programar (opcional)" hint="Vacío = publicar ahora. YouTube lo programa él mismo; TikTok e Instagram los publica la app.">
             <Input type="datetime-local" value={schedule} onChange={(e) => setSchedule(e.target.value)} />
           </Field>
+
           {platforms.has("tiktok") && (
-            <>
-              <Field label="TikTok · privacidad">
-                <Select value={tiktokPrivacy} onChange={(e) => setTiktokPrivacy(e.target.value)}>
-                  <option value="PUBLIC_TO_EVERYONE">Pública</option>
-                  <option value="FOLLOWER_OF_CREATOR">Seguidores</option>
-                  <option value="MUTUAL_FOLLOW_FRIENDS">Amigos</option>
-                  <option value="SELF_ONLY">Solo yo</option>
+            <div className="space-y-3 rounded-xl border border-line bg-bg p-3">
+              <p className="text-sm font-semibold">TikTok{creator ? ` · ${creator.creator_nickname}` : ""}</p>
+              <Field label="Modo" hint="«Borrador» envía el vídeo a tu bandeja de TikTok y lo publicas desde el móvil.">
+                <Select value={tiktokMode} onChange={(e) => setTiktokMode(e.target.value as "direct" | "draft")}>
+                  <option value="direct">Publicar directamente</option>
+                  <option value="draft">Borrador en la app</option>
                 </Select>
               </Field>
-              <Field label="TikTok · modo" hint="«Borrador» la envía a tu bandeja de TikTok sin publicar.">
-                <Select value={tiktokMethod} onChange={(e) => setTiktokMethod(e.target.value)}>
-                  <option value="DIRECT_POST">Publicar directamente</option>
-                  <option value="UPLOAD">Borrador en la app</option>
-                </Select>
-              </Field>
-            </>
+              {tiktokMode === "direct" && (
+                <>
+                  <Field label="¿Quién puede verlo?" hint="Si tu app de TikTok no está auditada, solo funciona «Solo yo».">
+                    <Select value={tiktokPrivacy} onChange={(e) => setTiktokPrivacy(e.target.value)} disabled={!creator}>
+                      <option value="">{creator ? "Elige la privacidad" : "Cargando…"}</option>
+                      {creator?.privacy_level_options.map((p) => (
+                        <option key={p} value={p}>
+                          {PRIVACY_LABEL[p] ?? p}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <label className="flex items-center justify-between text-sm">
+                    Permitir comentarios
+                    <input
+                      type="checkbox"
+                      className="size-5"
+                      checked={tiktokComments}
+                      disabled={creator?.comment_disabled}
+                      onChange={(e) => setTiktokComments(e.target.checked)}
+                    />
+                  </label>
+                </>
+              )}
+              {tooLongForTikTok && <p className="text-xs text-red-300">El clip supera la duración máxima de esta cuenta ({creator?.max_video_post_duration_sec} s).</p>}
+              <p className="text-xs text-muted">Al publicar aceptas la Music Usage Confirmation de TikTok.</p>
+            </div>
           )}
+
           {platforms.has("youtube") && (
             <Field label="YouTube · visibilidad">
-              <Select value={youtubeVisibility} onChange={(e) => setYoutubeVisibility(e.target.value)}>
+              <Select value={youtubeVisibility} onChange={(e) => setYoutubeVisibility(e.target.value)} disabled={!!schedule}>
                 <option value="public">Pública</option>
                 <option value="unlisted">Oculta</option>
                 <option value="private">Privada</option>
               </Select>
             </Field>
           )}
+
           <ErrorNote message={error} />
           {okMessage && <p className="rounded-xl bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">{okMessage}</p>}
-          <Button
-            variant="primary"
-            onClick={publish}
-            loading={busy}
-            disabled={!clipId || !selected.length || !content.trim() || (platforms.has("youtube") && title.trim().length < 2)}
-          >
+          <Button variant="primary" onClick={publish} loading={busy} disabled={!canPublish}>
             <Send className="size-4" /> {schedule ? "Programar" : "Publicar"}
           </Button>
+          {busy && <p className="text-xs text-muted">Subiendo el vídeo a las redes… puede tardar un par de minutos.</p>}
         </Card>
       </div>
 
@@ -236,19 +268,19 @@ export default function PublishPage() {
         <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-panel">
           {history.map(({ publication: p, clipTitle, thumbnailUrl }) => (
             <li key={p.id} className="flex items-center gap-3 p-3">
-              {thumbnailUrl ? (
-                <img src={thumbnailUrl} alt="" className="size-12 shrink-0 rounded-lg object-cover" />
-              ) : (
-                <span className="size-12 shrink-0 rounded-lg bg-panel-2" />
-              )}
+              {thumbnailUrl ? <img src={thumbnailUrl} alt="" className="size-12 shrink-0 rounded-lg object-cover" /> : <span className="size-12 shrink-0 rounded-lg bg-panel-2" />}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{clipTitle}</p>
                 <p className="truncate text-xs text-muted">
-                  {PLATFORM_LABEL[p.platform] ?? p.platform} · {p.integrationName} ·{" "}
-                  {new Date(p.scheduledAt ?? p.createdAt).toLocaleString("es")}
+                  {PLATFORM_LABEL[p.platform] ?? p.platform} · {p.accountName} · {new Date(p.scheduledAt ?? p.createdAt).toLocaleString("es")}
                 </p>
-                {p.errorMessage && <p className="truncate text-xs text-red-300">{p.errorMessage}</p>}
+                {p.errorMessage && <p className="line-clamp-2 text-xs text-red-300">{p.errorMessage}</p>}
               </div>
+              {p.externalUrl && (
+                <a href={p.externalUrl} target="_blank" rel="noreferrer" aria-label="Ver publicación" className="rounded-lg p-2 text-muted hover:bg-panel-2">
+                  <ExternalLink className="size-4" />
+                </a>
+              )}
               <StatusBadge status={p.status} />
             </li>
           ))}

@@ -2,17 +2,15 @@
   "name": "veo-clip-studio",
   "version": "2.0.0",
   "private": true,
-  "description": "Veo Clip Studio: importa clips de Veo, edítalos en 9:16 con Remotion + FFmpeg y publícalos vía Postiz. Desplegable en Vercel.",
+  "description": "Veo Clip Studio: importa clips de Veo, edítalos en 9:16 con Remotion + FFmpeg y publícalos directamente en TikTok, Instagram y YouTube. Desplegable en Vercel.",
   "scripts": {
     "predev": "node scripts/copy-ffmpeg.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/copy-ffmpeg.mjs",
+    "prebuild": "node scripts/copy-ffmpeg.mjs && node scripts/migrate.mjs",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "db:push": "drizzle-kit push",
-    "db:generate": "drizzle-kit generate",
-    "db:studio": "drizzle-kit studio"
+    "db:migrate": "node scripts/migrate.mjs"
   },
   "engines": {
     "node": ">=20"

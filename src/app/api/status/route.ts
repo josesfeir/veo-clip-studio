@@ -7,8 +7,7 @@ export const GET = route(async () => {
     database: !!process.env.DATABASE_URL,
     blob: !!process.env.BLOB_READ_WRITE_TOKEN,
     anthropic: !!process.env.ANTHROPIC_API_KEY,
-    postiz: !!process.env.POSTIZ_API_KEY,
     encryption: !!process.env.ENCRYPTION_KEY,
-    postizUrl: process.env.POSTIZ_API_URL || "https://api.postiz.com/public/v1",
+    cron: !!process.env.CRON_SECRET,
   });
 });

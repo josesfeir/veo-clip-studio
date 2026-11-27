@@ -6,6 +6,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import type { EditState } from "@/lib/edit";
@@ -64,6 +65,35 @@ export const clips = pgTable("clips", {
   ...timestamps,
 });
 
+/**
+ * Cuentas de redes sociales conectadas por OAuth (YouTube, TikTok, Instagram).
+ * Los tokens se guardan cifrados con AES-GCM (ENCRYPTION_KEY).
+ */
+export const socialAccounts = pgTable(
+  "social_accounts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    platform: text("platform").notNull(), // youtube | tiktok | instagram
+    externalId: text("external_id").notNull(),
+    name: text("name").notNull(),
+    avatarUrl: text("avatar_url"),
+    accessToken: text("access_token").notNull(),
+    refreshToken: text("refresh_token"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    tokenIssuedAt: timestamp("token_issued_at", { withTimezone: true }).defaultNow().notNull(),
+    scopes: text("scopes"),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("social_accounts_owner_platform_external").on(t.ownerId, t.platform, t.externalId)],
+);
+
+/**
+ * Estados: scheduled (pendiente de su hora) -> sending -> processing (la red
+ * aún procesa) -> published | error.
+ */
 export const publications = pgTable("publications", {
   id: uuid("id").primaryKey().defaultRandom(),
   ownerId: uuid("owner_id")
@@ -72,16 +102,26 @@ export const publications = pgTable("publications", {
   clipId: uuid("clip_id")
     .notNull()
     .references(() => clips.id, { onDelete: "cascade" }),
-  integrationId: text("integration_id").notNull(),
-  integrationName: text("integration_name"),
-  platform: text("platform").notNull(), // tiktok | youtube | instagram | ...
+  accountId: text("account_id").notNull(),
+  accountName: text("account_name"),
+  platform: text("platform").notNull(), // youtube | tiktok | instagram
+  title: text("title"),
   content: text("content").notNull(),
-  status: text("status").notNull().default("pending"), // pending | scheduled | published | error
+  options: jsonb("options").$type<PublishOptions>(),
+  status: text("status").notNull().default("scheduled"),
   scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
-  postizPostId: text("postiz_post_id"),
+  externalPostId: text("external_post_id"),
+  externalUrl: text("external_url"),
   errorMessage: text("error_message"),
   ...timestamps,
 });
+
+export type PublishOptions = {
+  tiktokPrivacy?: string;
+  tiktokMode?: "direct" | "draft";
+  tiktokAllowComments?: boolean;
+  youtubeVisibility?: "public" | "unlisted" | "private";
+};
 
 /** Sesión de navegador de Veo (cookies de Playwright), cifrada con AES-GCM. */
 export const veoSessions = pgTable("veo_sessions", {
@@ -98,3 +138,4 @@ export type User = typeof users.$inferSelect;
 export type Match = typeof matches.$inferSelect;
 export type Clip = typeof clips.$inferSelect;
 export type Publication = typeof publications.$inferSelect;
+export type SocialAccount = typeof socialAccounts.$inferSelect;

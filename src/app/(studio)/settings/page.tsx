@@ -4,17 +4,18 @@ import { CheckCircle2, LogOut, XCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, Card, ErrorNote, Field, Input, PageHeader, Spinner } from "@/components/ui";
+import { SocialAccountsCard } from "@/components/SocialAccountsCard";
 import { api } from "@/lib/client/http";
 
-type Status = { database: boolean; blob: boolean; anthropic: boolean; postiz: boolean; encryption: boolean; postizUrl: string };
+type Status = { database: boolean; blob: boolean; anthropic: boolean; encryption: boolean; cron: boolean };
 type VeoSession = { email: string | null; valid: boolean; updatedAt: string } | null;
 
-const SERVICES: { key: keyof Omit<Status, "postizUrl">; name: string; env: string }[] = [
+const SERVICES: { key: keyof Status; name: string; env: string }[] = [
   { key: "database", name: "Postgres (Neon)", env: "DATABASE_URL" },
   { key: "blob", name: "Vercel Blob", env: "BLOB_READ_WRITE_TOKEN" },
-  { key: "postiz", name: "Postiz", env: "POSTIZ_API_KEY" },
+  { key: "encryption", name: "Cifrado de tokens y sesión Veo", env: "ENCRYPTION_KEY" },
   { key: "anthropic", name: "Claude (IA)", env: "ANTHROPIC_API_KEY" },
-  { key: "encryption", name: "Cifrado de sesión Veo", env: "ENCRYPTION_KEY" },
+  { key: "cron", name: "Publicaciones programadas", env: "CRON_SECRET" },
 ];
 
 export default function SettingsPage() {
@@ -62,6 +63,7 @@ export default function SettingsPage() {
     <>
       <PageHeader title="Ajustes" />
       <div className="grid gap-4 lg:grid-cols-2">
+        <SocialAccountsCard />
         <Card>
           <h2 className="font-semibold">Servicios</h2>
           <p className="mt-1 text-sm text-muted">Se configuran como variables de entorno en Vercel (Settings → Environment Variables).</p>
@@ -84,7 +86,6 @@ export default function SettingsPage() {
               ))}
             </ul>
           )}
-          {status && <p className="mt-3 truncate text-xs text-muted">API de Postiz: {status.postizUrl}</p>}
         </Card>
 
         <Card>

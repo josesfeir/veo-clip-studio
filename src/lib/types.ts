@@ -31,13 +31,28 @@ export type MatchDTO = {
 export type PublicationDTO = {
   id: string;
   clipId: string;
-  integrationName: string | null;
+  accountName: string | null;
   platform: string;
   content: string;
   status: string;
   scheduledAt: string | null;
+  externalUrl: string | null;
   errorMessage: string | null;
   createdAt: string;
 };
 
-export type IntegrationDTO = { id: string; name: string; identifier: string; picture?: string };
+export type SocialAccountDTO = {
+  id: string;
+  platform: "youtube" | "tiktok" | "instagram";
+  name: string;
+  avatarUrl: string | null;
+  expiresAt: string | null;
+};
+
+export type PlatformStatusDTO = {
+  platform: SocialAccountDTO["platform"];
+  label: string;
+  configured: boolean;
+  envVars: string[];
+  redirectUri: string;
+};
