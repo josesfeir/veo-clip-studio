@@ -187,6 +187,57 @@ function UploadTab({ matchId }: { matchId: string }) {
 
 type VeoVideo = { url: string; title: string | null };
 
+function formatDuration(seconds: number) {
+  const s = Math.round(seconds);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
+}
+
+/**
+ * Miniatura de un MP4 de Veo: el navegador solo descarga los metadatos y el
+ * primer fotograma (#t=1). Al pasar el ratón se reproduce sin sonido.
+ */
+function VeoPreview({ url }: { url: string }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [duration, setDuration] = useState<number | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return (
+      <div className="flex aspect-video w-full shrink-0 items-center justify-center rounded-lg border border-line bg-bg text-xs text-muted sm:w-40">
+        Sin vista previa
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="relative aspect-video w-full shrink-0 overflow-hidden rounded-lg border border-line bg-black sm:w-40"
+      onMouseEnter={() => ref.current?.play().catch(() => {})}
+      onMouseLeave={() => ref.current?.pause()}
+    >
+      <video
+        ref={ref}
+        src={`${url}#t=1`}
+        preload="metadata"
+        muted
+        playsInline
+        loop
+        className="size-full object-cover"
+        onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+        onError={() => setFailed(true)}
+      />
+      {duration !== null && Number.isFinite(duration) && (
+        <span className="absolute right-1 bottom-1 rounded bg-black/75 px-1.5 py-0.5 text-[11px] font-semibold text-white tabular-nums">
+          {formatDuration(duration)}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function VeoTab({ matchId }: { matchId: string }) {
   const [session, setSession] = useState<{ email: string | null; valid: boolean } | null | undefined>(undefined);
   const [url, setUrl] = useState("");
@@ -283,8 +334,9 @@ function VeoTab({ matchId }: { matchId: string }) {
           ) : (
             <ul className="mt-3 divide-y divide-line">
               {result.videos.map((v, i) => (
-                <li key={v.url} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
+                <li key={v.url} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center">
+                  <VeoPreview url={v.url} />
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{v.title ?? `Vídeo ${i + 1}`}</p>
                     <p className="truncate text-xs text-muted">{new URL(v.url).pathname.split("/").pop()}</p>
                   </div>
