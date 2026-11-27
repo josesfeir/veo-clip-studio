@@ -5,10 +5,14 @@ const nextConfig: NextConfig = {
   // Paquetes con binarios nativos (Chromium para Playwright): no se empaquetan,
   // se cargan desde node_modules en la función serverless de Vercel.
   serverExternalPackages: ["@sparticuz/chromium", "playwright-core"],
-  // El binario comprimido de Chromium se lee en tiempo de ejecución: hay que
-  // incluirlo explícitamente en las funciones de Veo.
+  // Archivos que se leen en tiempo de ejecución con rutas dinámicas y que el
+  // trazado de Vercel no detecta: el binario comprimido de Chromium y los
+  // recursos de playwright-core (browsers.json, package.json, webp_codec.wasm…).
   outputFileTracingIncludes: {
-    "/api/veo/**": ["./node_modules/@sparticuz/chromium/bin/**"],
+    "/api/veo/**": [
+      "./node_modules/@sparticuz/chromium/bin/**",
+      "./node_modules/playwright-core/**",
+    ],
   },
   images: { unoptimized: true },
   experimental: {
