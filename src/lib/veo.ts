@@ -1,0 +1,173 @@
+import "server-only";
+import { chromium as playwright, type Browser, type BrowserContext } from "playwright-core";
+import { HttpError } from "@/lib/api";
+
+/**
+ * Importación desde Veo con Playwright.
+ *
+ * Veo no tiene API pública de descarga, así que se abre la página del partido o
+ * del clip en un Chromium sin interfaz y se recogen los MP4 que la propia web
+ * carga (tráfico de red, respuestas JSON y etiquetas <video>/<a>).
+ *
+ * - En Vercel se usa el Chromium de @sparticuz/chromium (Linux).
+ * - En local se usa el Chrome instalado (o CHROME_EXECUTABLE_PATH).
+ *
+ * Los selectores de login son genéricos (input email/password): si Veo cambia
+ * su formulario habrá que ajustarlos aquí.
+ */
+const VEO_BASE_URL = process.env.VEO_BASE_URL || "https://app.veo.co";
+
+export type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
+
+async function launch(): Promise<Browser> {
+  const onServerless = !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
+  if (onServerless) {
+    const chromium = (await import("@sparticuz/chromium")).default;
+    return playwright.launch({ args: chromium.args, executablePath: await chromium.executablePath() });
+  }
+  const executablePath = process.env.CHROME_EXECUTABLE_PATH;
+  return playwright.launch(executablePath ? { executablePath } : { channel: "chrome" });
+}
+
+async function withContext<T>(
+  state: StorageState | undefined,
+  fn: (ctx: BrowserContext) => Promise<T>,
+): Promise<T> {
+  const browser = await launch();
+  try {
+    const context = await browser.newContext({
+      storageState: state,
+      userAgent:
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36",
+      viewport: { width: 1366, height: 900 },
+    });
+    return await fn(context);
+  } finally {
+    await browser.close();
+  }
+}
+
+export function assertVeoUrl(raw: string): URL {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new HttpError(400, "URL no válida");
+  }
+  const host = url.hostname;
+  if (url.protocol !== "https:" || !(host === "veo.co" || host.endsWith(".veo.co"))) {
+    throw new HttpError(400, "Solo se admiten enlaces de veo.co");
+  }
+  return url;
+}
+
+/** Inicia sesión en Veo y devuelve las cookies. La contraseña no se guarda. */
+export async function loginVeo(email: string, password: string): Promise<StorageState> {
+  return withContext(undefined, async (context) => {
+    const page = await context.newPage();
+    await page.goto(VEO_BASE_URL, { waitUntil: "domcontentloaded", timeout: 45_000 });
+
+    const emailInput = page.locator('input[type="email"], input[name="email"], input[name="username"]').first();
+    await emailInput.waitFor({ timeout: 30_000 });
+    await emailInput.fill(email);
+
+    const passwordInput = page.locator('input[type="password"]').first();
+    if (!(await passwordInput.isVisible().catch(() => false))) {
+      // Formularios en dos pasos: email -> continuar -> contraseña
+      await emailInput.press("Enter");
+      await passwordInput.waitFor({ timeout: 20_000 });
+    }
+    await passwordInput.fill(password);
+    await passwordInput.press("Enter");
+
+    await page
+      .waitForURL((u) => !/login|signin|sign-in|auth/i.test(u.pathname), { timeout: 45_000 })
+      .catch(() => {
+        throw new HttpError(401, "No se pudo iniciar sesión en Veo (revisa credenciales o 2FA)");
+      });
+    await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+    return context.storageState();
+  });
+}
+
+export type VeoVideo = { url: string; title: string | null };
+
+const MP4_RE = /https:\/\/[^\s"'<>\\]+?\.mp4(\?[^\s"'<>\\]*)?/gi;
+
+/** Busca enlaces MP4 (y un título cercano) dentro de cualquier JSON. */
+function collectFromJson(value: unknown, out: Map<string, VeoVideo>, title: string | null = null) {
+  if (typeof value === "string") {
+    for (const m of value.matchAll(MP4_RE)) if (!out.has(m[0])) out.set(m[0], { url: m[0], title });
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((v) => collectFromJson(v, out, title));
+    return;
+  }
+  if (value && typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    const localTitle =
+      (typeof obj.title === "string" && obj.title) ||
+      (typeof obj.name === "string" && obj.name) ||
+      (typeof obj.tag === "string" && obj.tag) ||
+      title;
+    Object.values(obj).forEach((v) => collectFromJson(v, out, localTitle || null));
+  }
+}
+
+/** Abre una página de Veo (partido o clip) y lista los MP4 que carga. */
+export async function scanVeoPage(rawUrl: string, state?: StorageState) {
+  const url = assertVeoUrl(rawUrl);
+  return withContext(state, async (context) => {
+    const found = new Map<string, VeoVideo>();
+    const page = await context.newPage();
+
+    page.on("response", async (res) => {
+      try {
+        const type = res.headers()["content-type"] ?? "";
+        const resUrl = res.url();
+        if (type.startsWith("video/mp4") || /\.mp4(\?|$)/i.test(resUrl)) {
+          if (!found.has(resUrl)) found.set(resUrl, { url: resUrl, title: null });
+        } else if (type.includes("application/json")) {
+          collectFromJson(await res.json(), found);
+        }
+      } catch {
+        /* respuestas sin cuerpo o ya liberadas */
+      }
+    });
+
+    await page.goto(url.toString(), { waitUntil: "domcontentloaded", timeout: 45_000 });
+    await page.waitForLoadState("networkidle", { timeout: 20_000 }).catch(() => {});
+    // Desplazar para cargar listas perezosas de highlights.
+    for (let i = 0; i < 4; i++) {
+      await page.mouse.wheel(0, 2000);
+      await page.waitForTimeout(800);
+    }
+
+    const domLinks = await page.evaluate(() => {
+      const urls = new Set<string>();
+      document.querySelectorAll("video, video source").forEach((el) => {
+        const src = (el as HTMLVideoElement).currentSrc || el.getAttribute("src");
+        if (src) urls.add(src);
+      });
+      document.querySelectorAll("a[href]").forEach((a) => {
+        const href = (a as HTMLAnchorElement).href;
+        if (/\.mp4(\?|$)/i.test(href) || a.hasAttribute("download")) urls.add(href);
+      });
+      return [...urls];
+    });
+    for (const link of domLinks) {
+      if (link.startsWith("https://") && /\.mp4(\?|$)/i.test(link) && !found.has(link)) {
+        found.set(link, { url: link, title: null });
+      }
+    }
+
+    const pageTitle = (await page.title()) || null;
+    const loggedOut = /login|signin|auth/i.test(new URL(page.url()).pathname);
+    return {
+      pageTitle,
+      loggedOut,
+      videos: [...found.values()].map((v) => ({ ...v, title: v.title ?? pageTitle })).slice(0, 100),
+    };
+  });
+}

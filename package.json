@@ -1,0 +1,53 @@
+{
+  "name": "veo-clip-studio",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Veo Clip Studio: importa clips de Veo, edítalos en 9:16 con Remotion + FFmpeg y publícalos vía Postiz. Desplegable en Vercel.",
+  "scripts": {
+    "predev": "node scripts/copy-ffmpeg.mjs",
+    "dev": "next dev",
+    "prebuild": "node scripts/copy-ffmpeg.mjs",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "db:push": "drizzle-kit push",
+    "db:generate": "drizzle-kit generate",
+    "db:studio": "drizzle-kit studio"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "@ffmpeg/core": "0.12.10",
+    "@ffmpeg/ffmpeg": "^0.12.15",
+    "@ffmpeg/util": "^0.12.2",
+    "@neondatabase/serverless": "^1.2.2",
+    "@remotion/media": "4.0.547",
+    "@remotion/player": "4.0.547",
+    "@remotion/web-renderer": "4.0.547",
+    "@sparticuz/chromium": "^158.0.0",
+    "@vercel/blob": "^2.9.0",
+    "bcryptjs": "^3.0.3",
+    "clsx": "^2.1.1",
+    "drizzle-orm": "^0.45.4",
+    "jose": "^6.2.18",
+    "lucide-react": "^1.82.0",
+    "next": "^16.4.6",
+    "playwright-core": "^1.65.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "4.0.547",
+    "server-only": "^0.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "drizzle-kit": "^0.31.11",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^6.0.3"
+  }
+}

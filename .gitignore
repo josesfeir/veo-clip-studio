@@ -2,59 +2,31 @@
 
 # Dependencias
 node_modules/
-__pycache__/
-*.py[c]
-*.pyo
-*.pyd
-.Python
-env/
-venv/
-.venv/
 
-# Entorno
+# Entorno (nunca commitear claves)
 .env
 .env.local
 .env.*.local
 
-# Build
+# Build de Next.js / Vercel
 .next/
-dist/
-build/
-*.egg-info/
-.eggs/
+out/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
 
-# Almacenamiento de clips y exports
-storage/clips/*
-storage/exports/*
-storage/uploads/*
-!storage/clips/.gitkeep
-!storage/exports/.gitkeep
-!storage/uploads/.gitkeep
-!storage/veo-session/.gitkeep
-
-# Sesión de Playwright (no commitear cookies de usuario)
-storage/veo-session/*
+# ffmpeg.wasm copiado en el build (scripts/copy-ffmpeg.mjs)
+public/ffmpeg/
 
 # IDE
 .idea/
 .vscode/
 *.swp
-*.swo
 .DS_Store
-
-# Alembic
-backend/alembic/versions/
 
 # Logs
 *.log
 npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
 
-# Python
-.pytest_cache/
-.coverage
-htmlcov/
-
-# Docker
-.dockerignore
+# Caché de plugins de diseño
+.impeccable/

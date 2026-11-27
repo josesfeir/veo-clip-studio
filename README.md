@@ -1,151 +1,80 @@
 # Veo Clip Studio
-#
-# Aplicación privada para importar clips de partidos de Veo, editarlos en
-# formato vertical (9:16) para redes sociales, revisarlos y publicarlos en
-# TikTok, Instagram y YouTube mediante Postiz.
-#
-# Stack: Next.js + React + TypeScript | Python + FastAPI | PostgreSQL |
-# Redis + Celery | FFmpeg | Remotion | Playwright | Postiz API | Docker Compose
-#
-# NO es un prototipo: cada módulo tiene código funcional listo para producción.
-# Algunas integraciones requieren credenciales reales (Veo, Postiz) que el
-# usuario debe configurar en .env.
 
-## Estructura del repositorio
-veo-clip-studio/
-├── docker-compose.yml          # Orquestación de todos los servicios
-├── .env.example                # Variables de entorno (copiar a .env)
-├── README.md                   # Este archivo
-├── backend/                    # FastAPI + Celery + SQLAlchemy + Alembic
-│   ├── Dockerfile
-│   ├── requirements.txt
-│   ├── app/
-│   │   ├── main.py             # Punto de entrada FastAPI
-│   │   ├── core/               # Configuración, seguridad, base de datos
-│   │   ├── models/             # Modelos SQLAlchemy
-│   │   ├── api/                # Endpoints REST (v1)
-│   │   ├── services/           # Lógica de negocio (Veo, video, publishing)
-│   │   └── workers/            # Tareas Celery (procesamiento, importación, publicación)
-│   └── tests/
-├── frontend/                   # Next.js + React + TypeScript + Tailwind
-│   ├── Dockerfile
-│   ├── package.json
-│   ├── next.config.ts
-│   ├── tailwind.config.ts
-│   ├── tsconfig.json
-│   └── src/
-│       ├── app/                # App Router de Next.js
-│       ├── components/         # Componentes React reutilizables
-│       ├── lib/                # Utilidades y clientes API
-│       ├── hooks/              # Hooks personalizados
-│       └── types/              # Tipos TypeScript compartidos
-├── remotion/                   # Plantillas Remotion para composición de video
-│   ├── Dockerfile
-│   ├── package.json
-│   └── templates/
-│       ├── goal/               # Plantilla "¡GOOOOL!"
-│       ├── highlight/          # Plantilla "¡QUÉ JUGADA!"
-│       └── save/               # Plantilla "¡QUÉ ATAJADÓN!"
-├── docker/                     # Configuración adicional de contenedores
-├── scripts/                    # Scripts de utilidad y despliegue
-├── storage/                    # Almacenamiento local de clips y exports
-│   ├── clips/
-│   ├── exports/
-│   ├── uploads/
-│   └── veo-session/            # Sesión de Playwright (cookies de Veo)
-└── docs/                       # Documentación técnica
+Aplicación privada para **importar clips de partidos de Veo, editarlos en vertical 9:16, revisarlos y publicarlos** en TikTok, Instagram y YouTube. Es una sola app Next.js que se despliega en **Vercel**, responsive (móvil, tablet y escritorio).
 
-## Requisitos previos
-- Docker y Docker Compose instalados
-- FFmpeg instalado en el host (para desarrollo local sin contenedor)
-- Cuenta de Veo con partidos y clips generados
-- Cuenta de Postiz con API key y canales de TikTok, Instagram y YouTube conectados
+## En qué se basa
 
-## Primera ejecución
+| Proyecto | Cómo se usa aquí |
+| --- | --- |
+| [Remotion](https://github.com/remotion-dev/remotion) | Composición 9:16 con plantillas (Gol, Jugada, Parada). El editor la previsualiza con `@remotion/player` y la exporta **en el navegador** con `@remotion/web-renderer` (WebCodecs): lo que ves es lo que se exporta. |
+| [FFmpeg](https://github.com/FFmpeg/FFmpeg) | `ffmpeg.wasm` en el navegador para la *exportación rápida*: recorte temporal, encuadre (recorte / fondo desenfocado / bandas), cámara lenta y H.264. |
+| [react-video-editor](https://github.com/openvideodev/react-video-editor) | Inspiración del editor: línea de tiempo con tira de fotogramas, asas de recorte, panel de propiedades por pestañas y exportación en cliente. (No se copia su código: el editor está hecho sobre Remotion.) |
+| [Playwright](https://github.com/microsoft/playwright) | `playwright-core` + `@sparticuz/chromium` en funciones de Vercel: abre páginas de Veo, detecta los MP4 y los copia a Vercel Blob. También inicia sesión en Veo (solo se guardan las cookies, cifradas). |
+| [Postiz](https://github.com/gitroomhq/postiz-app) | Su API pública: lista tus canales, sube el vídeo y crea o programa la publicación con los ajustes de cada red. |
 
-1. Clona/copia este repositorio.
-2. Copia `.env.example` a `.env` y rellena los valores:
+Además: **Claude** (Anthropic) sugiere edición, cortes y textos; **Neon Postgres** + Drizzle guardan los datos; **Vercel Blob** guarda los vídeos.
+
+## Flujo
+
+1. **Importar**: sube archivos (directo del navegador a Vercel Blob, hasta 2 GB) o pega un enlace de veo.co.
+2. **Editar**: recorta en la línea de tiempo, elige encuadre, velocidad y plantilla; la IA puede proponerlo todo.
+3. **Exportar**: con plantilla (Remotion) o rápida (FFmpeg). El MP4 1080×1920 se sube a Blob.
+4. **Revisar**: aprueba o rechaza. Nada se publica sin aprobación.
+5. **Publicar**: elige canales de Postiz, escribe (o genera) el texto y publica o programa.
+
+## Desplegar en Vercel
+
+1. Sube el repositorio a GitHub e impórtalo en Vercel (se detecta Next.js, sin configuración).
+2. En el proyecto de Vercel, **Storage**:
+   - **Neon** (Postgres): rellena `DATABASE_URL`.
+   - **Blob** (acceso público): rellena `BLOB_READ_WRITE_TOKEN`.
+3. **Settings → Environment Variables** (ver `.env.example`):
+   - `AUTH_SECRET` (`openssl rand -base64 48`) y `ENCRYPTION_KEY` (`openssl rand -base64 32`)
+   - `POSTIZ_API_KEY` y, si usas Postiz self-hosted, `POSTIZ_API_URL=https://TU-DOMINIO/api/public/v1`
+   - `ANTHROPIC_API_KEY`
+4. Crea las tablas una vez, desde tu máquina, con la `DATABASE_URL` de Neon:
    ```bash
-   cp .env.example .env
-   # Edita .env con tus credenciales de Veo y Postiz
+   npm install
+   DATABASE_URL="postgresql://..." npm run db:push
    ```
-3. Levanta todos los servicios:
-   ```bash
-   docker compose up --build
-   ```
-4. Accede al frontend: http://localhost:3000
-5. Accede al backend (API docs): http://localhost:8000/docs
+5. Despliega, abre la app y crea la cuenta (solo se permite la primera; `ALLOW_SIGNUP=true` abre el registro).
 
-## Módulos implementados
+> Las funciones de Veo usan hasta 300 s (`maxDuration`). En el plan Hobby de Vercel funciona con Fluid Compute (activado por defecto en proyectos nuevos).
 
-| Módulo | Estado | Descripción |
-|--------|--------|-------------|
-| Importación de Veo | Implementado (estructura + Playwright) | Importa clips desde enlace de Veo o ZIP. Requiere sesión autenticada de Veo. |
-| Edición automática (FFmpeg) | Implementado (estructura) | Recorte 9:16, zoom dinámico, cámara lenta, transiciones, música, textos. |
-| Plantillas Remotion | Implementado (estructura) | Goal, Highlight, Save con textos animados y escudos. |
-| Panel de revisión | Implementado (estructura) | Galería, aprobar/rechazar, editar metadatos, reprocesar. |
-| Publicación Postiz | Implementado (estructura) | Conexión, canales, subida de video, publicación programada/inmediata. |
-| Base de datos | Implementado (SQLAlchemy + Alembic) | Partidos, clips, publicaciones, estados, metadatos. |
-| Autenticación | Implementado (estructura) | Acceso privado a la aplicación. |
+## Desarrollo local
 
-## Credenciales y seguridad
-
-- Las contraseñas de Veo NO se guardan en texto plano. Se usa una sesión de
-  navegador persistente (Playwright) con cookies/localStorage.
-- Las API keys de Postiz se almacenan en variables de entorno (.env).
-- La aplicación tiene su propia autenticación (usuario/contraseña con hash).
-- No se exponen enlaces privados de video públicamente.
-
-## Cómo obtener las credenciales externas
-
-### Veo
-- Inicia sesión en https://app.veo.co con tu cuenta de administrador.
-- No hay API pública oficial para descarga de clips; la importación automatiza
-  el navegador con tu sesión ya autenticada.
-- Alternativa funcional: descarga un ZIP de clips desde Veo e impórtalo localmente.
-
-### Postiz
-1. Crea una cuenta en https://postiz.com
-2. Conecta tus canales de TikTok, Instagram y YouTube.
-3. Obtén una API key en https://docs.postiz.com/public-api
-4. Anota los IDs de canal (channel_id) de cada red social.
-5. Configura POSTIZ_API_KEY y los POSTIZ_*_CHANNEL_ID en .env.
-
-## Desarrollo local (sin Docker)
-
-Backend:
 ```bash
-cd backend
-pip install -r requirements.txt
-uvicorn app.main:app --reload
-```
-
-Frontend:
-```bash
-cd frontend
 npm install
-npm run dev
+cp .env.example .env.local   # rellena las variables
+npm run db:push
+npm run dev                  # http://localhost:3000
 ```
 
-Remotion:
-```bash
-cd remotion
-npm install
-npm run dev
+- `npm run dev`/`build` copian ffmpeg.wasm a `public/ffmpeg/` (`scripts/copy-ffmpeg.mjs`): el worker de FFmpeg tiene que servirse desde el mismo dominio.
+- En local, Playwright usa tu Chrome instalado (o `CHROME_EXECUTABLE_PATH`).
+
+## Estructura
+
+```
+src/
+├── app/
+│   ├── (studio)/        # Páginas: inicio, importar, clips, editor, revisar, publicar, ajustes
+│   ├── login/
+│   └── api/             # Route handlers (auth, clips, matches, upload, veo, postiz, publications, ia)
+├── components/          # UI, AppShell responsive, editor (Player + Timeline)
+├── remotion/            # ClipComposition: vídeo 9:16 + plantillas
+├── lib/
+│   ├── client/          # Navegador: ffmpeg.wasm, render Remotion, subida a Blob, metadatos
+│   ├── db/              # Esquema Drizzle (users, matches, clips, publications, veo_sessions)
+│   ├── veo.ts           # Playwright
+│   ├── postiz.ts        # API pública de Postiz
+│   └── claude.ts        # Asistente de IA (salidas estructuradas)
+└── proxy.ts             # Protege las páginas (sesión JWT en cookie httpOnly)
 ```
 
-## Pruebas
+## Limitaciones conocidas
 
-```bash
-# Backend
-cd backend
-pytest
-
-# Frontend
-cd frontend
-npm test
-```
-
-## Licencia
-
-Uso privado. No distribuir sin autorización.
+- **Veo** no tiene API pública: la importación lee lo que carga su web. Si Veo cambia su página o el login (o usa 2FA), puede dejar de detectar vídeos; los enlaces públicos compartidos son lo más fiable. Siempre puedes descargar el clip y subirlo.
+- La **exportación con plantilla** necesita WebCodecs (Chrome/Edge, Safari 17+ y Firefox recientes). En Safari no se aplica el desenfoque del fondo; usa Chrome o la exportación rápida.
+- **ffmpeg.wasm** es más lento que FFmpeg nativo: pensado para clips (segundos o pocos minutos), no partidos completos.
+- **Licencias**: Remotion y OpenVideo son gratis para particulares y empresas pequeñas; las empresas grandes necesitan licencia (`NEXT_PUBLIC_REMOTION_LICENSE_KEY`).
