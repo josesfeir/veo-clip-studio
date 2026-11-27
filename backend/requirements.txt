@@ -1,0 +1,32 @@
+# Veo Clip Studio - Backend Python dependencies
+
+# Web framework
+fastapi==0.115.0
+uvicorn[standard]==0.32.1
+pydantic-settings==2.4.0
+
+# Database
+sqlalchemy==2.0.36
+alembic==1.13.2
+psycopg2-binary==2.9.9
+
+# Task queue
+celery[redis]==5.4.0
+redis==5.0.1
+
+# Security
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+python-multipart==0.0.9
+
+# HTTP client
+httpx==0.27.2
+
+# Video
+ffmpeg-python==0.2.0
+
+# Browser automation (Veo import)
+playwright==1.49.0
+
+# Utils
+python-dotenv==1.0.1
