@@ -19,6 +19,7 @@ from app.models.publication import Publication
 from app.services.video_service import video_service
 from app.services.veo_service import veo_service
 from app.services.postiz_service import postiz_service
+from app.services.claude_service import claude_service
 from app.workers.celery_app import celery_app
 
 logger = logging.getLogger("veo.workers")
@@ -206,6 +207,55 @@ def publicar_clip(self, publication_id: str):
                 db.commit()
         except Exception:
             pass
+        return {"status": "error", "error": str(exc)}
+    finally:
+        db.close()
+
+
+# ----------------------------------------------------------------------
+# Tarea: sugerir mejoras de IA para un clip (título, descripción, plantilla)
+# ----------------------------------------------------------------------
+@celery_app.task(bind=True, name="app.workers.tasks.ia_enhance_clip")
+def ia_enhance_clip(self, clip_id: str):
+    """Usa Claude para sugerir metadatos y configuración de edición de un clip."""
+    from app.core.database import SessionLocal
+    from app.models.clip import Clip
+
+    db = SessionLocal()
+    try:
+        clip = db.query(Clip).filter(Clip.id == clip_id).first()
+        if not clip:
+            logger.error("Clip %s no encontrado para IA", clip_id)
+            return {"status": "error", "error": "Clip no encontrado"}
+
+        result = claude_service.enhance_clip_metadata(
+            clip_title=clip.title,
+            clip_description=clip.description,
+            template=clip.template,
+            crop_mode=clip.crop_mode,
+            slow_motion=clip.slow_motion,
+        )
+
+        # Aplicar sugerencias al clip
+        clip.title = result.get("title", clip.title)
+        clip.description = result.get("description", clip.description)
+        clip.template = result.get("template", clip.template)
+        clip.crop_mode = result.get("crop_mode", clip.crop_mode)
+        clip.slow_motion = bool(result.get("slow_motion", clip.slow_motion))
+        db.commit()
+
+        return {
+            "status": "done",
+            "clip_id": str(clip_id),
+            "title": clip.title,
+            "description": clip.description,
+            "template": clip.template,
+            "crop_mode": clip.crop_mode,
+            "slow_motion": clip.slow_motion,
+            "reasoning": result.get("reasoning", ""),
+        }
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Error mejorando clip con IA")
         return {"status": "error", "error": str(exc)}
     finally:
         db.close()

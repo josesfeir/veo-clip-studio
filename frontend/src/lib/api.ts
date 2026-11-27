@@ -107,6 +107,42 @@ export class ApiClient {
   async getPublication(id: string) {
     return this.client.get(`/publications/${id}`);
   }
+
+  // ---- IA (Claude) ----
+  async suggestCuts(data: {
+    duration_seconds: number;
+    template?: string;
+    sport?: string;
+  }) {
+    return this.client.post("/ia/suggest-cuts", data);
+  }
+
+  async generateTitleAndDescription(data: {
+    title: string;
+    template?: string;
+    platform?: string;
+    match_name?: string | null;
+    competition?: string | null;
+  }) {
+    return this.client.post("/ia/title-description", data);
+  }
+
+  async recommendTemplate(data: {
+    action_type: string;
+    sport?: string;
+  }) {
+    return this.client.post("/ia/recommend-template", data);
+  }
+
+  async enhanceClip(data: {
+    clip_title: string;
+    clip_description?: string | null;
+    template?: string;
+    crop_mode?: string;
+    slow_motion?: boolean;
+  }) {
+    return this.client.post("/ia/enhance", data);
+  }
 }
 
 export const api = new ApiClient();

@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     # Remotion
     remotion_render_url: str = "http://remotion:3001"
 
+    # Claude / Anthropic (IA para edición de video)
+    anthropic_api_key: str = ""
+    anthropic_model: str = "claude-3-5-sonnet-20241022"
+
     # Seguridad
     encryption_key: str = "change-me-32-byte-encryption-key"
     session_timeout_hours: int = 24
