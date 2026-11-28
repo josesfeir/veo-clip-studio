@@ -1,9 +1,10 @@
 import "server-only";
-import { and, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
-import type { Publication } from "@/lib/db/schema";
+import type { Publication, SocialAccount } from "@/lib/db/schema";
 import type { Platform } from "@/lib/social/common";
 import { providers, validAccessToken } from "@/lib/social";
+import { checkContainer } from "@/lib/social/instagram";
 import { fetchStatus } from "@/lib/social/tiktok";
 
 // account_id es texto (compatibilidad con la tabla anterior); el id de la cuenta es uuid.
@@ -45,6 +46,7 @@ export async function runPublication(id: string): Promise<Publication> {
 
     const platform = row.account.platform as Platform;
     const accessToken = await validAccessToken(row.account);
+    // Instagram descarga el vídeo él mismo desde la URL pública del Blob.
     const bytes = platform === "instagram" ? Buffer.alloc(0) : await downloadVideo(row.clip.processedUrl);
 
     const result = await providers[platform].publish({
@@ -62,7 +64,8 @@ export async function runPublication(id: string): Promise<Publication> {
       .set({ status: result.status, externalPostId: result.externalPostId, externalUrl: result.externalUrl })
       .where(eq(schema.publications.id, id))
       .returning();
-    await db().update(schema.clips).set({ status: "published" }).where(eq(schema.clips.id, claimed.clipId));
+    // "processing" aún puede fallar: el clip se marca cuando termine.
+    if (result.status !== "processing") await markClipPublished(claimed.clipId);
     return done;
   } catch (err) {
     const [failed] = await db()
@@ -74,8 +77,66 @@ export async function runPublication(id: string): Promise<Publication> {
   }
 }
 
-/** Publica lo programado que ya toca y revisa los vídeos de TikTok en proceso. */
+function markClipPublished(clipId: string) {
+  return db().update(schema.clips).set({ status: "published" }).where(eq(schema.clips.id, clipId));
+}
+
+const STUCK_AFTER_MS = 15 * 60_000; // muy por encima del maxDuration de las funciones (300 s)
+
+/**
+ * Si una función se cortó a medias (tiempo agotado), su publicación queda en
+ * "sending" para siempre. Las de Instagram con contenedor ya creado vuelven a
+ * "processing" para terminarlas; el resto pasa a error en lugar de reintentarse
+ * solas, porque la subida pudo haber llegado a la red y se duplicaría.
+ */
+async function recoverStuck(ownerId?: string) {
+  const stuck = and(
+    eq(schema.publications.status, "sending"),
+    lt(schema.publications.updatedAt, new Date(Date.now() - STUCK_AFTER_MS)),
+    ownerId ? eq(schema.publications.ownerId, ownerId) : undefined,
+  );
+  await db()
+    .update(schema.publications)
+    .set({ status: "processing" })
+    .where(and(stuck, eq(schema.publications.platform, "instagram"), isNotNull(schema.publications.externalPostId)));
+  await db()
+    .update(schema.publications)
+    .set({ status: "error", errorMessage: "La publicación se interrumpió. Comprueba en la red si llegó a publicarse antes de reintentarlo." })
+    .where(stuck);
+}
+
+/** Termina una publicación de Instagram cuyo vídeo aún se estaba procesando. */
+async function finishInstagram(publication: Publication, account: SocialAccount) {
+  // Se reclama para que el cron y la página no la publiquen dos veces.
+  const [claimed] = await db()
+    .update(schema.publications)
+    .set({ status: "sending" })
+    .where(and(eq(schema.publications.id, publication.id), eq(schema.publications.status, "processing")))
+    .returning();
+  if (!claimed?.externalPostId) return;
+  try {
+    const result = await checkContainer(await validAccessToken(account), account.externalId, claimed.externalPostId);
+    if (!result) {
+      await db().update(schema.publications).set({ status: "processing" }).where(eq(schema.publications.id, claimed.id));
+      return;
+    }
+    await db()
+      .update(schema.publications)
+      .set({ status: "published", externalPostId: result.externalPostId, externalUrl: result.externalUrl })
+      .where(eq(schema.publications.id, claimed.id));
+    await markClipPublished(claimed.clipId);
+  } catch (err) {
+    await db()
+      .update(schema.publications)
+      .set({ status: "error", errorMessage: err instanceof Error ? err.message : String(err) })
+      .where(eq(schema.publications.id, claimed.id));
+  }
+}
+
+/** Publica lo programado que ya toca y termina los vídeos de TikTok e Instagram en proceso. */
 export async function runDuePublications(ownerId?: string, limit = 5) {
+  await recoverStuck(ownerId);
+
   const due = await db()
     .select({ id: schema.publications.id })
     .from(schema.publications)
@@ -97,17 +158,22 @@ export async function runDuePublications(ownerId?: string, limit = 5) {
     .where(
       and(
         eq(schema.publications.status, "processing"),
-        inArray(schema.publications.platform, ["tiktok"]),
+        inArray(schema.publications.platform, ["tiktok", "instagram"]),
         ownerId ? eq(schema.publications.ownerId, ownerId) : undefined,
       ),
     )
     .limit(10);
   for (const { publication, account } of processing) {
     if (!publication.externalPostId) continue;
+    if (publication.platform === "instagram") {
+      await finishInstagram(publication, account);
+      continue;
+    }
     try {
       const s = await fetchStatus(await validAccessToken(account), publication.externalPostId);
       if (s.status === "PUBLISH_COMPLETE" || s.status === "SEND_TO_USER_INBOX") {
         await db().update(schema.publications).set({ status: "published" }).where(eq(schema.publications.id, publication.id));
+        await markClipPublished(publication.clipId);
       } else if (s.status === "FAILED") {
         await db()
           .update(schema.publications)

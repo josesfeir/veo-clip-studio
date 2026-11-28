@@ -52,6 +52,7 @@ export type PublishInput = {
     tiktokMode?: "direct" | "draft";
     tiktokAllowComments?: boolean;
     youtubeVisibility?: "public" | "unlisted" | "private";
+    instagramFormat?: "reel" | "story";
   };
 };
 

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { HttpError, json, requireUser, route } from "@/lib/api";
 import { db, schema } from "@/lib/db";
 import { runPublication } from "@/lib/publisher";
+import { STORY_MAX_SECONDS } from "@/lib/social/instagram";
 
 // Subir el vídeo a las redes puede tardar: margen amplio en Vercel.
 export const maxDuration = 300;
@@ -33,6 +34,7 @@ const body = z.object({
   tiktokMode: z.enum(["direct", "draft"]).optional(),
   tiktokAllowComments: z.boolean().optional(),
   youtubeVisibility: z.enum(["public", "unlisted", "private"]).optional(),
+  instagramFormat: z.enum(["reel", "story", "both"]).default("reel"),
 });
 
 /**
@@ -63,8 +65,24 @@ export const POST = route(async (req) => {
   const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : null;
   if (scheduledAt && scheduledAt.getTime() < Date.now() - 60_000) throw new HttpError(400, "La fecha programada ya pasó");
 
+  // Cada cuenta de Instagram puede llevar un Reel, una historia o ambos.
+  const igFormats: ("reel" | "story")[] = input.instagramFormat === "both" ? ["reel", "story"] : [input.instagramFormat];
+  type Job = { account: (typeof accounts)[number]; instagramFormat?: "reel" | "story" };
+  const jobs = accounts.flatMap((account): Job[] =>
+    account.platform === "instagram"
+      ? igFormats.map((format) => ({ account, instagramFormat: format }))
+      : [{ account, instagramFormat: undefined }],
+  );
+
+  if (jobs.some((j) => j.instagramFormat === "story") && clip.edit) {
+    const seconds = (clip.edit.trimEnd - clip.edit.trimStart) / clip.edit.playbackRate;
+    if (seconds > STORY_MAX_SECONDS + 0.5) {
+      throw new HttpError(400, `Las historias de Instagram admiten hasta ${STORY_MAX_SECONDS} s y este clip dura ${Math.round(seconds)} s`);
+    }
+  }
+
   const results = [];
-  for (const account of accounts) {
+  for (const { account, instagramFormat } of jobs) {
     const [pub] = await db()
       .insert(schema.publications)
       .values({
@@ -80,6 +98,7 @@ export const POST = route(async (req) => {
           tiktokMode: input.tiktokMode,
           tiktokAllowComments: input.tiktokAllowComments,
           youtubeVisibility: input.youtubeVisibility,
+          instagramFormat,
         },
         scheduledAt,
         status: "scheduled",

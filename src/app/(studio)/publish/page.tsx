@@ -7,6 +7,9 @@ import { Button, Card, cn, Empty, ErrorNote, Field, Input, PageHeader, Select, S
 import { api } from "@/lib/client/http";
 import type { ClipDTO, PublicationDTO, SocialAccountDTO } from "@/lib/types";
 
+/** Igual que en el servidor (lib/social/instagram.ts, que es server-only). */
+const STORY_MAX_SECONDS = 60;
+
 type Row = { publication: PublicationDTO; clipTitle: string; thumbnailUrl: string | null };
 type CreatorInfo = { creator_nickname: string; privacy_level_options: string[]; max_video_post_duration_sec: number; comment_disabled: boolean };
 
@@ -32,6 +35,7 @@ export default function PublishPage() {
   const [tiktokComments, setTiktokComments] = useState(false);
   const [creator, setCreator] = useState<CreatorInfo | null>(null);
   const [youtubeVisibility, setYoutubeVisibility] = useState("public");
+  const [instagramFormat, setInstagramFormat] = useState<"reel" | "story" | "both">("reel");
   const [busy, setBusy] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,8 +73,20 @@ export default function PublishPage() {
       .catch((e) => setError(e.message));
   }, [tiktokAccount?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const tooLongForTikTok =
-    !!creator && !!clip?.edit && (clip.edit.trimEnd - clip.edit.trimStart) / clip.edit.playbackRate > creator.max_video_post_duration_sec;
+  const clipSeconds = clip?.edit ? (clip.edit.trimEnd - clip.edit.trimStart) / clip.edit.playbackRate : null;
+  const tooLongForTikTok = !!creator && clipSeconds !== null && clipSeconds > creator.max_video_post_duration_sec;
+  const tooLongForStory =
+    platforms.has("instagram") && instagramFormat !== "reel" && clipSeconds !== null && clipSeconds > STORY_MAX_SECONDS + 0.5;
+
+  // Mientras Instagram o TikTok procesan un vídeo, se revisa cada 15 s para terminar de publicarlo.
+  const anyProcessing = history.some(({ publication: p }) => p.status === "processing");
+  useEffect(() => {
+    if (!anyProcessing) return;
+    const timer = setInterval(() => {
+      api("/api/publications/run", { method: "POST" }).catch(() => {}).finally(loadHistory);
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [anyProcessing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function generate() {
     if (!clipId) return;
@@ -105,12 +121,20 @@ export default function PublishPage() {
           tiktokPrivacy: tiktokPrivacy || undefined,
           tiktokAllowComments: tiktokComments,
           youtubeVisibility,
+          instagramFormat,
         },
       });
       const failed = r.publications.filter((p) => p.status === "error");
       if (failed.length) setError(failed.map((f) => `${f.accountName}: ${f.errorMessage}`).join(" · "));
       if (failed.length < r.publications.length) {
-        setOkMessage(schedule ? "Publicación programada." : "¡Publicado! Revisa el historial para ver los enlaces.");
+        const pending = r.publications.some((p) => p.status === "processing");
+        setOkMessage(
+          schedule
+            ? "Publicación programada."
+            : pending
+              ? "Enviado. La red aún está procesando el vídeo: se terminará de publicar en unos minutos (deja esta página abierta o vuelve más tarde)."
+              : "¡Publicado! Revisa el historial para ver los enlaces.",
+        );
       }
       loadHistory();
     } catch (e) {
@@ -122,7 +146,7 @@ export default function PublishPage() {
 
   const needsPrivacy = platforms.has("tiktok") && tiktokMode === "direct" && !tiktokPrivacy;
   const canPublish =
-    !!clipId && selected.length > 0 && content.trim().length > 0 && !needsPrivacy && !tooLongForTikTok &&
+    !!clipId && selected.length > 0 && content.trim().length > 0 && !needsPrivacy && !tooLongForTikTok && !tooLongForStory &&
     !(platforms.has("youtube") && title.trim().length < 2);
 
   return (
@@ -242,6 +266,41 @@ export default function PublishPage() {
             </div>
           )}
 
+          {platforms.has("instagram") && (
+            <div className="space-y-3 rounded-xl border border-line bg-bg p-3">
+              <p className="text-sm font-semibold">Instagram</p>
+              <Field label="Formato" hint="Las historias no muestran el texto ni los hashtags y desaparecen a las 24 h.">
+                <div className="grid grid-cols-3 gap-1 rounded-lg border border-line bg-panel p-1">
+                  {(
+                    [
+                      ["reel", "Reel"],
+                      ["story", "Historia"],
+                      ["both", "Ambos"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setInstagramFormat(value)}
+                      aria-pressed={instagramFormat === value}
+                      className={cn(
+                        "rounded-md px-2 py-1.5 text-sm font-semibold transition",
+                        instagramFormat === value ? "bg-accent text-accent-ink" : "text-muted hover:text-white",
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </Field>
+              {tooLongForStory && (
+                <p className="text-xs text-red-300">
+                  Las historias admiten hasta {STORY_MAX_SECONDS} s y este clip dura {Math.round(clipSeconds ?? 0)} s. Recórtalo en el editor o publícalo como Reel.
+                </p>
+              )}
+            </div>
+          )}
+
           {platforms.has("youtube") && (
             <Field label="YouTube · visibilidad">
               <Select value={youtubeVisibility} onChange={(e) => setYoutubeVisibility(e.target.value)} disabled={!!schedule}>
@@ -272,7 +331,8 @@ export default function PublishPage() {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{clipTitle}</p>
                 <p className="truncate text-xs text-muted">
-                  {PLATFORM_LABEL[p.platform] ?? p.platform} · {p.accountName} · {new Date(p.scheduledAt ?? p.createdAt).toLocaleString("es")}
+                  {PLATFORM_LABEL[p.platform] ?? p.platform}
+                  {p.platform === "instagram" ? (p.options?.instagramFormat === "story" ? " (historia)" : " (Reel)") : ""} · {p.accountName} · {new Date(p.scheduledAt ?? p.createdAt).toLocaleString("es")}
                 </p>
                 {p.errorMessage && <p className="line-clamp-2 text-xs text-red-300">{p.errorMessage}</p>}
               </div>

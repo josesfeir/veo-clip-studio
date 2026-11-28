@@ -121,6 +121,7 @@ export type PublishOptions = {
   tiktokMode?: "direct" | "draft";
   tiktokAllowComments?: boolean;
   youtubeVisibility?: "public" | "unlisted" | "private";
+  instagramFormat?: "reel" | "story";
 };
 
 /** Sesión de navegador de Veo (cookies de Playwright), cifrada con AES-GCM. */

@@ -97,49 +97,69 @@ export async function refresh(accessToken: string): Promise<RefreshedToken> {
   return { accessToken: t.access_token, expiresAt: new Date(Date.now() + t.expires_in * 1000) };
 }
 
-export async function publish(input: PublishInput): Promise<PublishResult> {
-  const auth = { Authorization: `Bearer ${input.accessToken}`, "Content-Type": "application/json" };
+/** Duración máxima de una historia publicada por API. */
+export const STORY_MAX_SECONDS = 60;
 
-  // 1) Contenedor del Reel: Instagram descarga el vídeo de la URL pública.
+const headers = (accessToken: string) => ({ Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" });
+
+/**
+ * Publica un Reel o una historia. Instagram descarga el vídeo de la URL pública
+ * y lo procesa; se espera como mucho ~30 s. Si aún no ha terminado, se devuelve
+ * "processing" con el id del contenedor y `checkContainer` lo termina después
+ * (al abrir Publicar o con el cron), sin agotar el tiempo de la función.
+ */
+export async function publish(input: PublishInput): Promise<PublishResult> {
+  const story = input.options.instagramFormat === "story";
+
+  // 1) Contenedor. Las historias no admiten texto ni las opciones de los Reels.
   const container = await readJson<{ id: string }>(
     await fetch(`${GRAPH}/${input.externalId}/media`, {
       method: "POST",
-      headers: auth,
-      body: JSON.stringify({
-        media_type: "REELS",
-        video_url: input.video.url,
-        caption: input.caption.slice(0, 2200),
-        share_to_feed: true,
-        thumb_offset: 1000,
-      }),
+      headers: headers(input.accessToken),
+      body: JSON.stringify(
+        story
+          ? { media_type: "STORIES", video_url: input.video.url }
+          : {
+              media_type: "REELS",
+              video_url: input.video.url,
+              caption: input.caption.slice(0, 2200),
+              share_to_feed: true,
+              thumb_offset: 1000,
+            },
+      ),
     }),
-    "Instagram (crear Reel)",
+    story ? "Instagram (crear historia)" : "Instagram (crear Reel)",
   );
 
-  // 2) Esperar a que termine de procesarlo (máx. ~4 min).
-  let ready = false;
-  for (let attempt = 0; attempt < 24; attempt++) {
+  // 2) Espera corta: los clips cortos suelen estar listos en unos segundos.
+  for (let attempt = 0; attempt < 3; attempt++) {
     await sleep(10_000);
-    const s = await readJson<{ status_code: string; status?: string }>(
-      await fetch(`${GRAPH}/${container.id}?fields=status_code,status`, { headers: auth }),
-      "Instagram (estado)",
-    );
-    if (s.status_code === "FINISHED") {
-      ready = true;
-      break;
-    }
-    if (s.status_code === "ERROR" || s.status_code === "EXPIRED") {
-      throw new HttpError(502, `Instagram no pudo procesar el vídeo: ${s.status ?? s.status_code}`);
-    }
+    const result = await checkContainer(input.accessToken, input.externalId, container.id);
+    if (result) return result;
   }
-  if (!ready) throw new HttpError(504, "Instagram tardó demasiado en procesar el vídeo; vuelve a intentarlo");
+  return { status: "processing", externalPostId: container.id, externalUrl: null };
+}
 
-  // 3) Publicar
+/**
+ * Revisa un contenedor: si ya está procesado, lo publica y devuelve el
+ * resultado; si sigue en proceso, devuelve null; si falló, lanza un error.
+ */
+export async function checkContainer(accessToken: string, externalId: string, containerId: string): Promise<PublishResult | null> {
+  const auth = headers(accessToken);
+  const s = await readJson<{ status_code: string; status?: string }>(
+    await fetch(`${GRAPH}/${containerId}?fields=status_code,status`, { headers: auth }),
+    "Instagram (estado)",
+  );
+  if (s.status_code === "ERROR" || s.status_code === "EXPIRED") {
+    throw new HttpError(502, `Instagram no pudo procesar el vídeo: ${s.status ?? s.status_code}`);
+  }
+  if (s.status_code !== "FINISHED") return null;
+
   const media = await readJson<{ id: string }>(
-    await fetch(`${GRAPH}/${input.externalId}/media_publish`, {
+    await fetch(`${GRAPH}/${externalId}/media_publish`, {
       method: "POST",
       headers: auth,
-      body: JSON.stringify({ creation_id: container.id }),
+      body: JSON.stringify({ creation_id: containerId }),
     }),
     "Instagram (publicar)",
   );

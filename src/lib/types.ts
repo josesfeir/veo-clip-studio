@@ -38,6 +38,7 @@ export type PublicationDTO = {
   scheduledAt: string | null;
   externalUrl: string | null;
   errorMessage: string | null;
+  options: { instagramFormat?: "reel" | "story" } | null;
   createdAt: string;
 };
 

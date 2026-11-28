@@ -64,7 +64,9 @@ Tu cuenta de Instagram debe ser **profesional** (Empresa o Creador).
 3. En **Business login settings**, añade la URL de redirección de Instagram que ves en Ajustes.
 4. En **App roles → Roles**, añade tu cuenta de Instagram como *Instagram Tester* y acepta la invitación desde Instagram (Configuración → Apps y sitios web → Invitaciones de tester).
 
-Con tu propia cuenta no hace falta pasar la revisión de Meta. Los Reels se publican desde la URL pública del vídeo en Vercel Blob.
+Con tu propia cuenta no hace falta pasar la revisión de Meta. Los Reels y las historias se publican desde la URL pública del vídeo en Vercel Blob. En **Publicar** eliges **Reel**, **Historia** o **Ambos**. Las historias admiten hasta 60 s, no muestran el texto ni los hashtags y no llevan stickers ni música (eso solo se añade desde la app de Instagram).
+
+Si Instagram tarda más de unos 30 s en procesar el vídeo, la publicación queda como **Procesando** y se termina sola: la página Publicar lo revisa cada 15 s mientras está abierta, y también el cron.
 
 ## Publicaciones programadas
 
