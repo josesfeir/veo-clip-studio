@@ -16,7 +16,7 @@ Además: **Claude** (Anthropic) sugiere edición, cortes y textos; **Neon Postgr
 
 ## Flujo
 
-1. **Importar**: sube archivos (directo del navegador a Vercel Blob, hasta 2 GB) o pega un enlace de veo.co.
+1. **Importar**: sube archivos (directo del navegador a Vercel Blob, hasta 300 MB por vídeo) o pega un enlace de veo.co.
 2. **Editar**: recorta en la línea de tiempo, elige encuadre, velocidad y plantilla; la IA puede proponerlo todo.
 3. **Exportar**: con plantilla (Remotion) o rápida (FFmpeg). El MP4 1080×1920 se sube a Blob.
 4. **Revisar**: aprueba o rechaza. Nada se publica sin aprobación.
@@ -102,4 +102,5 @@ scripts/
 - **Límites de las redes**: TikTok permite unas 15 publicaciones al día por cuenta; Instagram, 100 publicaciones por API cada 24 h; YouTube, unas 100 subidas al día por proyecto de Google.
 - La **exportación con plantilla** necesita WebCodecs (Chrome/Edge, Safari 17+ y Firefox recientes). En Safari no se aplica el desenfoque del fondo; usa Chrome o la exportación rápida.
 - **ffmpeg.wasm** es más lento que FFmpeg nativo: pensado para clips, no partidos completos.
+- **Tamaño máximo de 300 MB por vídeo** (`src/lib/limits.ts`): el plan Hobby de Vercel Blob solo admite 1 GB en total y un partido completo lo llenaría. Al buscar en Veo se muestra el peso de cada vídeo y no se pueden importar los que pasan del límite.
 - **Licencias**: Remotion es gratis para particulares y empresas pequeñas; las empresas grandes necesitan licencia (`NEXT_PUBLIC_REMOTION_LICENSE_KEY`).

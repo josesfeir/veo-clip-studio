@@ -1,6 +1,7 @@
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/api";
+import { MAX_VIDEO_BYTES } from "@/lib/limits";
 
 /**
  * Subidas directas navegador -> Vercel Blob (evita el límite de 4,5 MB de las
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
         }
         return {
           allowedContentTypes: ["video/mp4", "video/quicktime", "video/webm", "image/jpeg", "image/png"],
-          maximumSizeInBytes: 2 * 1024 * 1024 * 1024, // 2 GB
+          maximumSizeInBytes: MAX_VIDEO_BYTES,
           addRandomSuffix: true,
         };
       },

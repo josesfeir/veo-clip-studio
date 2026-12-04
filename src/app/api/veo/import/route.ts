@@ -1,11 +1,11 @@
 import { put } from "@vercel/blob";
 import { z } from "zod";
 import { HttpError, json, requireUser, route } from "@/lib/api";
+import { MAX_VIDEO_BYTES, TOO_BIG_MESSAGE } from "@/lib/limits";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-const MAX_BYTES = 2 * 1024 * 1024 * 1024;
 
 const body = z.object({ videoUrl: z.url() });
 
@@ -26,13 +26,35 @@ export const POST = route(async (req) => {
     throw new HttpError(400, `El enlace no es un vídeo (${type})`);
   }
   const length = Number(res.headers.get("content-length") ?? 0);
-  if (length > MAX_BYTES) throw new HttpError(413, "El vídeo supera 2 GB");
+  if (length > MAX_VIDEO_BYTES) {
+    await res.body.cancel();
+    throw new HttpError(413, TOO_BIG_MESSAGE);
+  }
 
-  const blob = await put(`clips/${userId}/veo-${Date.now()}.mp4`, res.body, {
-    access: "public",
-    contentType: "video/mp4",
-    addRandomSuffix: true,
-    multipart: true,
-  });
-  return json({ url: blob.url }, { status: 201 });
+  // Sin Content-Length no se sabe el tamaño de antemano: se cuenta mientras se
+  // copia y se corta en cuanto pasa del límite, antes de gastar más cuota.
+  let copied = 0;
+  const limited = res.body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        copied += chunk.byteLength;
+        if (copied > MAX_VIDEO_BYTES) controller.error(new HttpError(413, TOO_BIG_MESSAGE));
+        else controller.enqueue(chunk);
+      },
+    }),
+  );
+
+  try {
+    const blob = await put(`clips/${userId}/veo-${Date.now()}.mp4`, limited, {
+      access: "public",
+      contentType: "video/mp4",
+      addRandomSuffix: true,
+      multipart: true,
+    });
+    return json({ url: blob.url }, { status: 201 });
+  } catch (err) {
+    // El SDK de Blob puede envolver el error del stream: se devuelve el aviso claro.
+    if (copied > MAX_VIDEO_BYTES) throw new HttpError(413, TOO_BIG_MESSAGE);
+    throw err;
+  }
 });

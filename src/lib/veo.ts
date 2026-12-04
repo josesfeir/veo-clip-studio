@@ -90,7 +90,30 @@ export async function loginVeo(email: string, password: string): Promise<Storage
   });
 }
 
-export type VeoVideo = { url: string; title: string | null };
+export type VeoVideo = { url: string; title: string | null; size?: number | null };
+
+/**
+ * Peso de un vídeo sin descargarlo: HEAD, y si el servidor no da la longitud,
+ * un GET de un solo byte (Content-Range: bytes 0-0/TOTAL). null si no se sabe.
+ */
+export async function probeSize(url: string): Promise<number | null> {
+  const signal = AbortSignal.timeout(8000);
+  try {
+    const head = await fetch(url, { method: "HEAD", redirect: "follow", signal });
+    const length = Number(head.headers.get("content-length"));
+    if (head.ok && length > 0) return length;
+  } catch {
+    /* algunos CDN no aceptan HEAD */
+  }
+  try {
+    const res = await fetch(url, { headers: { Range: "bytes=0-0" }, redirect: "follow", signal });
+    await res.body?.cancel();
+    const total = Number(res.headers.get("content-range")?.split("/")[1]);
+    return total > 0 ? total : null;
+  } catch {
+    return null;
+  }
+}
 
 const MP4_RE = /https:\/\/[^\s"'<>\\]+?\.mp4(\?[^\s"'<>\\]*)?/gi;
 

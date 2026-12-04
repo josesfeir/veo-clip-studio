@@ -7,6 +7,7 @@ import { Button, Card, cn, ErrorNote, Field, Input, PageHeader, Progress, Select
 import { api } from "@/lib/client/http";
 import { probeVideo } from "@/lib/client/media";
 import { uploadToBlob } from "@/lib/client/upload";
+import { formatBytes, MAX_VIDEO_BYTES, TOO_BIG_MESSAGE } from "@/lib/limits";
 import type { ClipDTO, MatchDTO } from "@/lib/types";
 
 type Job = {
@@ -134,6 +135,10 @@ function UploadTab({ matchId }: { matchId: string }) {
     for (const file of Array.from(files)) {
       if (!file.type.startsWith("video/")) continue;
       const key = `${file.name}-${Date.now()}-${Math.random()}`;
+      if (file.size > MAX_VIDEO_BYTES) {
+        setJobs((js) => [{ key, name: `${file.name} (${formatBytes(file.size)})`, progress: 0, state: "error", error: TOO_BIG_MESSAGE }, ...js]);
+        continue;
+      }
       setJobs((js) => [{ key, name: file.name, progress: 0, state: "uploading" }, ...js]);
       const localUrl = URL.createObjectURL(file);
       try {
@@ -178,7 +183,7 @@ function UploadTab({ matchId }: { matchId: string }) {
       >
         <Upload className="size-8 text-accent" />
         <span className="font-semibold">Arrastra vídeos o toca para elegirlos</span>
-        <span className="text-sm text-muted">MP4, MOV o WebM · hasta 2 GB · se suben directo a Vercel Blob</span>
+        <span className="text-sm text-muted">MP4, MOV o WebM · hasta {formatBytes(MAX_VIDEO_BYTES)} por vídeo · se suben directo a Vercel Blob</span>
       </button>
       <input
         ref={inputRef}
@@ -193,7 +198,7 @@ function UploadTab({ matchId }: { matchId: string }) {
   );
 }
 
-type VeoVideo = { url: string; title: string | null };
+type VeoVideo = { url: string; title: string | null; size?: number | null };
 
 function formatDuration(seconds: number) {
   const s = Math.round(seconds);
@@ -349,12 +354,23 @@ function VeoTab({ matchId }: { matchId: string }) {
             <ul className="mt-3 divide-y divide-line">
               {result.videos.map((v, i) => {
                 const job = jobFor(v.url);
+                const tooBig = !!v.size && v.size > MAX_VIDEO_BYTES;
                 return (
                   <li key={v.url} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center">
                     <VeoPreview url={v.url} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{v.title ?? `Vídeo ${i + 1}`}</p>
-                      <p className="truncate text-xs text-muted">{new URL(v.url).pathname.split("/").pop()}</p>
+                      <p className="truncate text-xs text-muted">
+                        {v.size ? (
+                          <span className={cn("font-semibold tabular-nums", tooBig ? "text-amber-300" : "text-white/80")}>
+                            {formatBytes(v.size)} ·{" "}
+                          </span>
+                        ) : null}
+                        {new URL(v.url).pathname.split("/").pop()}
+                      </p>
+                      {tooBig && !job && (
+                        <p className="mt-1 text-xs text-amber-300">Demasiado grande para importar: probablemente es el partido completo.</p>
+                      )}
                       {job?.state === "uploading" && (
                         <div className="mt-2 space-y-1">
                           <Progress value={job.progress} />
@@ -375,7 +391,13 @@ function VeoTab({ matchId }: { matchId: string }) {
                         <CheckCircle2 className="size-4" /> Importado · Editar
                       </Link>
                     ) : (
-                      <Button onClick={() => importVideo(v, i)} loading={job?.state === "uploading"} className="shrink-0">
+                      <Button
+                        onClick={() => importVideo(v, i)}
+                        loading={job?.state === "uploading"}
+                        disabled={tooBig}
+                        title={tooBig ? TOO_BIG_MESSAGE : undefined}
+                        className="shrink-0"
+                      >
                         {job?.state === "error" ? "Reintentar" : job?.state === "uploading" ? "Importando…" : "Importar"}
                       </Button>
                     )}
