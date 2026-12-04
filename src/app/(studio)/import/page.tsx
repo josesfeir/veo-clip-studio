@@ -9,7 +9,15 @@ import { probeVideo } from "@/lib/client/media";
 import { uploadToBlob } from "@/lib/client/upload";
 import type { ClipDTO, MatchDTO } from "@/lib/types";
 
-type Job = { key: string; name: string; progress: number; state: "uploading" | "done" | "error"; error?: string; clipId?: string };
+type Job = {
+  key: string;
+  name: string;
+  progress: number;
+  state: "uploading" | "done" | "error";
+  step?: string;
+  error?: string;
+  clipId?: string;
+};
 
 /** Registra un clip ya subido al Blob: lee metadatos y sube la miniatura. */
 async function registerClip(opts: {
@@ -268,17 +276,23 @@ function VeoTab({ matchId }: { matchId: string }) {
   async function importVideo(video: VeoVideo, index: number) {
     const key = video.url;
     const name = video.title ? `${video.title} (${index + 1})` : `Clip de Veo ${index + 1}`;
-    setJobs((js) => [{ key, name, progress: 0.1, state: "uploading" }, ...js.filter((j) => j.key !== key)]);
+    setJobs((js) => [
+      { key, name, progress: 0.1, state: "uploading", step: "Copiando el vídeo desde Veo… (puede tardar un par de minutos)" },
+      ...js.filter((j) => j.key !== key),
+    ]);
     const patch = (p: Partial<Job>) => setJobs((js) => js.map((j) => (j.key === key ? { ...j, ...p } : j)));
     try {
       const { url: videoUrl } = await api<{ url: string }>("/api/veo/import", { method: "POST", json: { videoUrl: video.url } });
-      patch({ progress: 0.8 });
+      patch({ progress: 0.8, step: "Leyendo duración y miniatura…" });
       const clip = await registerClip({ videoUrl, probeSrc: videoUrl, title: name, matchId, source: "veo" });
-      patch({ progress: 1, state: "done", clipId: clip.id });
+      patch({ progress: 1, state: "done", step: undefined, clipId: clip.id });
     } catch (e) {
-      patch({ state: "error", error: e instanceof Error ? e.message : "Error" });
+      console.error("Importar desde Veo falló", e);
+      patch({ state: "error", step: undefined, error: e instanceof Error ? e.message : "Error" });
     }
   }
+
+  const jobFor = (url: string) => jobs.find((j) => j.key === url);
 
   return (
     <div className="space-y-4">
@@ -333,21 +347,43 @@ function VeoTab({ matchId }: { matchId: string }) {
             <p className="mt-2 text-sm text-muted">No se encontraron MP4 en esa página.</p>
           ) : (
             <ul className="mt-3 divide-y divide-line">
-              {result.videos.map((v, i) => (
-                <li key={v.url} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center">
-                  <VeoPreview url={v.url} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{v.title ?? `Vídeo ${i + 1}`}</p>
-                    <p className="truncate text-xs text-muted">{new URL(v.url).pathname.split("/").pop()}</p>
-                  </div>
-                  <Button onClick={() => importVideo(v, i)} className="shrink-0">
-                    Importar
-                  </Button>
-                </li>
-              ))}
+              {result.videos.map((v, i) => {
+                const job = jobFor(v.url);
+                return (
+                  <li key={v.url} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center">
+                    <VeoPreview url={v.url} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{v.title ?? `Vídeo ${i + 1}`}</p>
+                      <p className="truncate text-xs text-muted">{new URL(v.url).pathname.split("/").pop()}</p>
+                      {job?.state === "uploading" && (
+                        <div className="mt-2 space-y-1">
+                          <Progress value={job.progress} />
+                          <p className="text-xs text-muted">{job.step}</p>
+                        </div>
+                      )}
+                      {job?.state === "error" && (
+                        <p role="alert" className="mt-2 text-xs text-red-300">
+                          No se pudo importar: {job.error}
+                        </p>
+                      )}
+                    </div>
+                    {job?.state === "done" && job.clipId ? (
+                      <Link
+                        href={`/clips/${job.clipId}`}
+                        className="flex shrink-0 items-center justify-center gap-1 rounded-xl px-4 py-2 text-sm font-semibold text-emerald-300 hover:bg-emerald-500/10"
+                      >
+                        <CheckCircle2 className="size-4" /> Importado · Editar
+                      </Link>
+                    ) : (
+                      <Button onClick={() => importVideo(v, i)} loading={job?.state === "uploading"} className="shrink-0">
+                        {job?.state === "error" ? "Reintentar" : job?.state === "uploading" ? "Importando…" : "Importar"}
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
-          <JobList jobs={jobs} />
         </Card>
       )}
     </div>
