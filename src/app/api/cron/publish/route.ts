@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { runDuePublications } from "@/lib/publisher";
 
-export const maxDuration = 300;
+export const runtime = "nodejs";
 
 /**
- * Cron de Vercel (vercel.json): publica lo programado en TikTok e Instagram.
- * Vercel envía `Authorization: Bearer <CRON_SECRET>`.
+ * Publica lo programado en TikTok e Instagram. Lo llama cada pocos minutos el
+ * programador interno (src/instrumentation.ts) con `Authorization: Bearer <CRON_SECRET>`.
  */
 export async function GET(req: Request) {
   const secret = process.env.CRON_SECRET;

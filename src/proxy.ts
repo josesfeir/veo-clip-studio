@@ -14,6 +14,7 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  // Todo salvo /login, las API (que validan la sesión por su cuenta) y los estáticos.
-  matcher: ["/((?!login|api|_next/static|_next/image|favicon.ico|icon.svg).*)"],
+  // Todo salvo /login, las API (que validan la sesión por su cuenta), los
+  // vídeos de /files (públicos: Instagram los descarga) y los estáticos.
+  matcher: ["/((?!login|api|files/|ffmpeg/|_next/static|_next/image|favicon.ico|icon.svg).*)"],
 };

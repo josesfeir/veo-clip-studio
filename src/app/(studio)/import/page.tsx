@@ -183,7 +183,7 @@ function UploadTab({ matchId }: { matchId: string }) {
       >
         <Upload className="size-8 text-accent" />
         <span className="font-semibold">Arrastra vídeos o toca para elegirlos</span>
-        <span className="text-sm text-muted">MP4, MOV o WebM · hasta {formatBytes(MAX_VIDEO_BYTES)} por vídeo · se suben directo a Vercel Blob</span>
+        <span className="text-sm text-muted">MP4, MOV o WebM · hasta {formatBytes(MAX_VIDEO_BYTES)} por vídeo · se guardan en el servidor</span>
       </button>
       <input
         ref={inputRef}

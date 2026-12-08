@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+storage
+public/ffmpeg
+graphify-out
+.impeccable
+.vercel
+*.log
+Dockerfile
+.dockerignore

@@ -1,7 +1,7 @@
-// Crea o actualiza las tablas en Neon en cada build de Vercel.
+// Crea o actualiza las tablas al arrancar el contenedor (antes de `next start`).
 // Es idempotente: se puede ejecutar las veces que haga falta, con la base
 // vacía o con tablas de versiones anteriores. Si no hay DATABASE_URL, no hace nada.
-import { neon } from "@neondatabase/serverless";
+import pg from "pg";
 
 const url = process.env.DATABASE_URL;
 if (!url) {
@@ -9,7 +9,11 @@ if (!url) {
   process.exit(0);
 }
 
-const sql = neon(url);
+const sql = new pg.Client({ connectionString: url });
+await sql.connect().catch((err) => {
+  console.error("[migrate] No se pudo conectar a la base de datos:", err.message ?? err);
+  process.exit(1);
+});
 
 const statements = [
   `CREATE TABLE IF NOT EXISTS "users" (
@@ -118,4 +122,6 @@ try {
 } catch (err) {
   console.error("[migrate] Error migrando la base de datos:", err.message ?? err);
   process.exit(1);
+} finally {
+  await sql.end().catch(() => {});
 }

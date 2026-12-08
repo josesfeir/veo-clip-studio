@@ -14,7 +14,6 @@ export function isPlatform(value: string): value is Platform {
  */
 export function appUrl(req?: Request): string {
   if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
   if (req) return new URL(req.url).origin;
   return "http://localhost:3000";
 }

@@ -14,7 +14,7 @@ import {
 /**
  * Instagram API con Instagram Login (cuentas profesionales, sin página de Facebook).
  * Docs: developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login
- * Publica Reels a partir de la URL pública del vídeo (Vercel Blob).
+ * Publica Reels a partir de la URL pública del vídeo (/files/... en la app).
  */
 const GRAPH = "https://graph.instagram.com/v27.0";
 const SCOPES = "instagram_business_basic,instagram_business_content_publish";

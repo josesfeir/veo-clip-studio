@@ -5,7 +5,7 @@ import { db, schema } from "@/lib/db";
 import { runPublication } from "@/lib/publisher";
 import { STORY_MAX_SECONDS } from "@/lib/social/instagram";
 
-// Subir el vídeo a las redes puede tardar: margen amplio en Vercel.
+// Subir el vídeo a las redes puede tardar.
 export const maxDuration = 300;
 
 export const GET = route(async () => {

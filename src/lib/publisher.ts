@@ -6,6 +6,7 @@ import type { Platform } from "@/lib/social/common";
 import { providers, validAccessToken } from "@/lib/social";
 import { checkContainer } from "@/lib/social/instagram";
 import { fetchStatus } from "@/lib/social/tiktok";
+import { readOwnFile } from "@/lib/storage";
 
 // account_id es texto (compatibilidad con la tabla anterior); el id de la cuenta es uuid.
 const accountJoin = sql`${schema.socialAccounts.id}::text = ${schema.publications.accountId}`;
@@ -13,6 +14,9 @@ const accountJoin = sql`${schema.socialAccounts.id}::text = ${schema.publication
 const MAX_VIDEO_BYTES = 300 * 1024 * 1024; // límite de Instagram para Reels; de sobra para clips
 
 async function downloadVideo(url: string) {
+  // Los vídeos de la app están en el disco del servidor: se leen directamente.
+  const own = readOwnFile(url);
+  if (own) return own;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`No se pudo leer el vídeo exportado (${res.status})`);
   const length = Number(res.headers.get("content-length") ?? 0);
@@ -46,7 +50,7 @@ export async function runPublication(id: string): Promise<Publication> {
 
     const platform = row.account.platform as Platform;
     const accessToken = await validAccessToken(row.account);
-    // Instagram descarga el vídeo él mismo desde la URL pública del Blob.
+    // Instagram descarga el vídeo él mismo desde su URL pública (/files/...).
     const bytes = platform === "instagram" ? Buffer.alloc(0) : await downloadVideo(row.clip.processedUrl);
 
     const result = await providers[platform].publish({
@@ -81,7 +85,7 @@ function markClipPublished(clipId: string) {
   return db().update(schema.clips).set({ status: "published" }).where(eq(schema.clips.id, clipId));
 }
 
-const STUCK_AFTER_MS = 15 * 60_000; // muy por encima del maxDuration de las funciones (300 s)
+const STUCK_AFTER_MS = 15 * 60_000; // muy por encima de lo que tarda cualquier publicación
 
 /**
  * Si una función se cortó a medias (tiempo agotado), su publicación queda en

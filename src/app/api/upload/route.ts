@@ -1,33 +1,24 @@
-import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/api";
-import { MAX_VIDEO_BYTES } from "@/lib/limits";
+import { HttpError, json, requireUser, route } from "@/lib/api";
+import { MAX_VIDEO_BYTES, TOO_BIG_MESSAGE } from "@/lib/limits";
+import { newKey, saveStream } from "@/lib/storage";
+
+export const runtime = "nodejs";
+
+const ALLOWED_TYPES = ["video/mp4", "video/quicktime", "video/webm", "image/jpeg", "image/png"];
 
 /**
- * Subidas directas navegador -> Vercel Blob (evita el límite de 4,5 MB de las
- * funciones). Aquí solo se firma el token; el archivo nunca pasa por el servidor.
+ * Subida desde el navegador: el cuerpo de la petición es el archivo tal cual
+ * (sin multipart) y se escribe en disco en streaming, sin cargarlo en memoria.
+ * `?filename=` da el nombre; el tipo va en Content-Type.
  */
-export async function POST(request: Request) {
-  const body = (await request.json()) as HandleUploadBody;
-  try {
-    const result = await handleUpload({
-      body,
-      request,
-      onBeforeGenerateToken: async (pathname) => {
-        const userId = await requireUser();
-        if (!pathname.startsWith(`clips/${userId}/`)) {
-          throw new Error("Ruta de subida no permitida");
-        }
-        return {
-          allowedContentTypes: ["video/mp4", "video/quicktime", "video/webm", "image/jpeg", "image/png"],
-          maximumSizeInBytes: MAX_VIDEO_BYTES,
-          addRandomSuffix: true,
-        };
-      },
-    });
-    return NextResponse.json(result);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Error de subida";
-    return NextResponse.json({ error: message }, { status: 400 });
-  }
-}
+export const POST = route(async (req) => {
+  const userId = await requireUser();
+  const type = (req.headers.get("content-type") ?? "").split(";")[0].trim();
+  if (!ALLOWED_TYPES.includes(type)) throw new HttpError(415, `Tipo de archivo no admitido (${type || "desconocido"})`);
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_VIDEO_BYTES) throw new HttpError(413, TOO_BIG_MESSAGE);
+  if (!req.body) throw new HttpError(400, "La petición no trae ningún archivo");
+
+  const filename = new URL(req.url).searchParams.get("filename") ?? "archivo";
+  const { url } = await saveStream(newKey(userId, filename), req.body);
+  return json({ url }, { status: 201 });
+});

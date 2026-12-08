@@ -60,7 +60,7 @@ export function SocialAccountsCard() {
         <h2 className="font-semibold">Redes sociales</h2>
         <p className="mt-1 text-sm text-muted">
           La app publica directamente con las APIs oficiales. Cada red necesita una app de desarrollador tuya (gratis): crea la app,
-          registra la URL de redirección que ves abajo y pega sus claves en Vercel.
+          registra la URL de redirección que ves abajo y pega sus claves en las variables de entorno de EasyPanel.
         </p>
       </div>
       <div className="mt-3 space-y-2">
@@ -95,7 +95,7 @@ export function SocialAccountsCard() {
                 ) : (
                   <div className="space-y-2 text-xs text-muted">
                     <p>
-                      Falta configurar en Vercel: <span className="font-mono text-white">{p.envVars.join(", ")}</span>
+                      Falta configurar en EasyPanel: <span className="font-mono text-white">{p.envVars.join(", ")}</span>
                     </p>
                     <p>
                       Crea la app en{" "}

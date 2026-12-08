@@ -1,10 +1,9 @@
-import { del } from "@vercel/blob";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { HttpError, json, requireUser, route } from "@/lib/api";
 import { db, schema } from "@/lib/db";
 import { editSchema } from "@/lib/edit";
-import { isOwnBlobUrl } from "@/lib/blob-url";
+import { deleteFiles, isOwnFileUrl } from "@/lib/storage";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -39,7 +38,7 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
   const input = patchBody.parse(await req.json());
 
   for (const url of [input.processedUrl, input.thumbnailUrl]) {
-    if (url && !isOwnBlobUrl(url)) throw new HttpError(400, "URL de archivo no válida");
+    if (url && !isOwnFileUrl(url)) throw new HttpError(400, "URL de archivo no válida");
   }
 
   const update: Partial<typeof schema.clips.$inferInsert> = { ...input };
@@ -59,10 +58,7 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
 export const DELETE = route<Ctx>(async (_req, { params }) => {
   const userId = await requireUser();
   const clip = await getOwnedClip((await params).id, userId);
-  const files = [clip.sourceUrl, clip.processedUrl, clip.thumbnailUrl].filter(
-    (u): u is string => !!u && isOwnBlobUrl(u),
-  );
-  if (files.length) await del(files).catch((e) => console.warn("No se pudo borrar del Blob", e));
+  await deleteFiles([clip.sourceUrl, clip.processedUrl, clip.thumbnailUrl]);
   await db().delete(schema.clips).where(eq(schema.clips.id, clip.id));
   return json({ ok: true });
 });

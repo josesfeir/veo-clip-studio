@@ -5,7 +5,7 @@ import { CROP_MODES, FPS, OUTPUT_HEIGHT as H, OUTPUT_WIDTH as W, type EditState 
 
 /**
  * FFmpeg en el navegador (ffmpeg.wasm, núcleo monohilo: no exige cabeceras
- * COOP/COEP y funciona en Vercel sin configuración). Se usa para la
+ * COOP/COEP y funciona sin configuración). Se usa para la
  * "exportación rápida" 9:16: recorte temporal, encuadre, velocidad y H.264.
  *
  * La librería y el núcleo se sirven desde /ffmpeg/ (los copia

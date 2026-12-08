@@ -1,8 +1,7 @@
 /**
- * Tamaño máximo de un vídeo importado o subido. El plan Hobby de Vercel Blob
- * solo admite 1 GB en total, y un partido completo lo llena él solo (y, si la
- * subida falla a medias, los trozos siguen ocupando cuota). Los highlights
- * pesan unos pocos MB, así que 300 MB sobra para clips.
+ * Tamaño máximo de un vídeo importado o subido. Un partido completo ocupa
+ * varios GB y llenaría el disco del servidor; los highlights pesan unos pocos
+ * MB, así que 300 MB sobra para clips (y es el límite de Instagram para Reels).
  */
 export const MAX_VIDEO_BYTES = 300 * 1024 * 1024;
 

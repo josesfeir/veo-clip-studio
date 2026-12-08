@@ -208,9 +208,9 @@ export function Editor({ initial }: { initial: ClipDTO }) {
         kind === "remotion"
           ? await exportWithRemotion(inputProps, (p) => setExporting({ kind, progress: p * 0.85, phase: "Renderizando con Remotion" }), controller.signal)
           : await exportWithFFmpeg(clip.sourceUrl, edit, (p) => setExporting({ kind, progress: p * 0.85, phase: "Codificando con FFmpeg" }));
-      setExporting({ kind, progress: 0.85, phase: "Subiendo a Vercel Blob" });
+      setExporting({ kind, progress: 0.85, phase: "Guardando en el servidor" });
       const processedUrl = await uploadToBlob(blob, `${clip.id}-9x16.mp4`, (p) =>
-        setExporting({ kind, progress: 0.85 + (p / 100) * 0.15, phase: "Subiendo a Vercel Blob" }),
+        setExporting({ kind, progress: 0.85 + (p / 100) * 0.15, phase: "Guardando en el servidor" }),
       );
       const { clip: saved } = await api<{ clip: ClipDTO }>(`/api/clips/${clip.id}`, { method: "PATCH", json: { processedUrl, edit } });
       setClip(saved);

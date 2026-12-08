@@ -8,12 +8,15 @@ node_modules/
 .env.local
 .env.*.local
 
-# Build de Next.js / Vercel
+# Build de Next.js
 .next/
 out/
 .vercel/
 *.tsbuildinfo
 next-env.d.ts
+
+# Vídeos guardados en local (STORAGE_DIR por defecto)
+storage/
 
 # ffmpeg.wasm copiado en el build (scripts/copy-ffmpeg.mjs)
 public/ffmpeg/

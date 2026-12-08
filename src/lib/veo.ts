@@ -9,8 +9,10 @@ import { HttpError } from "@/lib/api";
  * del clip en un Chromium sin interfaz y se recogen los MP4 que la propia web
  * carga (tráfico de red, respuestas JSON y etiquetas <video>/<a>).
  *
- * - En Vercel se usa el Chromium de @sparticuz/chromium (Linux).
- * - En local se usa el Chrome instalado (o CHROME_EXECUTABLE_PATH).
+ * - En el servidor (Docker/Linux) se usa el Chromium de Playwright, instalado
+ *   en la imagen con `playwright-core install chromium`.
+ * - En local (Windows/macOS) se usa el Chrome instalado.
+ * - CHROME_EXECUTABLE_PATH fuerza un navegador concreto en cualquier caso.
  *
  * Los selectores de login son genéricos (input email/password): si Veo cambia
  * su formulario habrá que ajustarlos aquí.
@@ -20,13 +22,13 @@ const VEO_BASE_URL = process.env.VEO_BASE_URL || "https://app.veo.co";
 export type StorageState = Awaited<ReturnType<BrowserContext["storageState"]>>;
 
 async function launch(): Promise<Browser> {
-  const onServerless = !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
-  if (onServerless) {
-    const chromium = (await import("@sparticuz/chromium")).default;
-    return playwright.launch({ args: chromium.args, executablePath: await chromium.executablePath() });
-  }
   const executablePath = process.env.CHROME_EXECUTABLE_PATH;
-  return playwright.launch(executablePath ? { executablePath } : { channel: "chrome" });
+  if (executablePath) return playwright.launch({ executablePath });
+  if (process.platform === "linux") {
+    // En el contenedor se ejecuta como root sin sandbox de usuario; /dev/shm es pequeño.
+    return playwright.launch({ args: ["--no-sandbox", "--disable-dev-shm-usage"] });
+  }
+  return playwright.launch({ channel: "chrome" });
 }
 
 async function withContext<T>(

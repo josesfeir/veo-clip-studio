@@ -7,15 +7,16 @@ import { Button, Card, ErrorNote, Field, Input, PageHeader, Spinner } from "@/co
 import { SocialAccountsCard } from "@/components/SocialAccountsCard";
 import { api } from "@/lib/client/http";
 
-type Status = { database: boolean; blob: boolean; anthropic: boolean; encryption: boolean; cron: boolean };
+type Status = { database: boolean; storage: boolean; appUrl: boolean; anthropic: boolean; encryption: boolean; cron: boolean };
 type VeoSession = { email: string | null; valid: boolean; updatedAt: string } | null;
 
 const SERVICES: { key: keyof Status; name: string; env: string }[] = [
-  { key: "database", name: "Postgres (Neon)", env: "DATABASE_URL" },
-  { key: "blob", name: "Vercel Blob", env: "BLOB_READ_WRITE_TOKEN" },
+  { key: "database", name: "Postgres", env: "DATABASE_URL" },
+  { key: "appUrl", name: "Dominio público de la app", env: "APP_URL" },
+  { key: "storage", name: "Almacenamiento de vídeos (volumen)", env: "STORAGE_DIR" },
   { key: "encryption", name: "Cifrado de tokens y sesión Veo", env: "ENCRYPTION_KEY" },
   { key: "anthropic", name: "Claude (IA)", env: "ANTHROPIC_API_KEY" },
-  { key: "cron", name: "Publicaciones programadas", env: "CRON_SECRET" },
+  { key: "cron", name: "Publicaciones programadas (cada 5 min)", env: "CRON_INTERVAL_MINUTES" },
 ];
 
 export default function SettingsPage() {
@@ -66,7 +67,7 @@ export default function SettingsPage() {
         <SocialAccountsCard />
         <Card>
           <h2 className="font-semibold">Servicios</h2>
-          <p className="mt-1 text-sm text-muted">Se configuran como variables de entorno en Vercel (Settings → Environment Variables).</p>
+          <p className="mt-1 text-sm text-muted">Se configuran como variables de entorno del servicio en EasyPanel (pestaña Environment).</p>
           {!status ? (
             <Spinner className="mt-4" />
           ) : (

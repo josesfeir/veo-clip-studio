@@ -3,7 +3,7 @@ import { z } from "zod";
 import { HttpError, json, requireUser, route } from "@/lib/api";
 import { db, schema } from "@/lib/db";
 import { defaultEdit } from "@/lib/edit";
-import { isOwnBlobUrl } from "@/lib/blob-url";
+import { isOwnFileUrl } from "@/lib/storage";
 
 export const GET = route(async (req) => {
   const userId = await requireUser();
@@ -35,8 +35,8 @@ const createBody = z.object({
 export const POST = route(async (req) => {
   const userId = await requireUser();
   const input = createBody.parse(await req.json());
-  if (!isOwnBlobUrl(input.sourceUrl)) {
-    throw new HttpError(400, "El vídeo debe estar alojado en el Blob de la app");
+  if (!isOwnFileUrl(input.sourceUrl)) {
+    throw new HttpError(400, "El vídeo debe estar guardado en la app");
   }
   if (input.matchId) {
     const [match] = await db()
