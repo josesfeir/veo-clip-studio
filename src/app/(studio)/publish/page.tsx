@@ -145,9 +145,17 @@ export default function PublishPage() {
   }
 
   const needsPrivacy = platforms.has("tiktok") && tiktokMode === "direct" && !tiktokPrivacy;
-  const canPublish =
-    !!clipId && selected.length > 0 && content.trim().length > 0 && !needsPrivacy && !tooLongForTikTok && !tooLongForStory &&
-    !(platforms.has("youtube") && title.trim().length < 2);
+  // Qué falta para poder publicar (se muestra bajo el botón).
+  const missing = [
+    !clipId && "elige un clip",
+    selected.length === 0 && "marca al menos una cuenta",
+    content.trim().length === 0 && "escribe el texto de la publicación (o genéralo con IA)",
+    needsPrivacy && "elige la privacidad de TikTok",
+    platforms.has("youtube") && title.trim().length < 2 && "pon un título para YouTube",
+    tooLongForTikTok && "el clip es demasiado largo para tu cuenta de TikTok",
+    tooLongForStory && "el clip dura más de 60 s: elige Reel en lugar de Historia",
+  ].filter((m): m is string => !!m);
+  const canPublish = missing.length === 0;
 
   return (
     <>
@@ -316,6 +324,7 @@ export default function PublishPage() {
           <Button variant="primary" onClick={publish} loading={busy} disabled={!canPublish}>
             <Send className="size-4" /> {schedule ? "Programar" : "Publicar"}
           </Button>
+          {!canPublish && !busy && <p className="text-xs text-muted">Para {schedule ? "programar" : "publicar"}: {missing.join(" · ")}.</p>}
           {busy && <p className="text-xs text-muted">Subiendo el vídeo a las redes… puede tardar un par de minutos.</p>}
         </Card>
       </div>
