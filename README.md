@@ -52,10 +52,18 @@ Hasta que TikTok audite tu app, la publicación directa solo admite privacidad *
 
 Tu cuenta de Instagram debe ser **profesional** (Empresa o Creador).
 
-1. En [developers.facebook.com/apps](https://developers.facebook.com/apps) crea una app con el caso de uso de **Instagram** (gestionar contenido).
-2. En **Instagram → API setup with Instagram login**, copia el *Instagram app ID* y el *Instagram app secret* a las variables de entorno como `INSTAGRAM_APP_ID` y `INSTAGRAM_APP_SECRET`.
-3. En **Business login settings**, añade la URL de redirección de Instagram que ves en Ajustes.
-4. En **App roles → Roles**, añade tu cuenta de Instagram como *Instagram Tester* y acepta la invitación desde Instagram (Configuración → Apps y sitios web → Invitaciones de tester).
+Las apps de Meta creadas desde finales de 2026 solo ofrecen el **inicio de sesión unificado** (ya no hay "Instagram app ID"):
+
+1. En [developers.facebook.com/apps](https://developers.facebook.com/apps) crea una app con el caso de uso **Administrar mensajes y contenido en Instagram** (pide un portfolio comercial).
+2. En **Casos de uso → API de Instagram → API setup with Unified login**, la configuración debe usar *Token de acceso de usuario del sistema* (caducidad *Nunca*), tener tu cuenta de Instagram como activo y el permiso `instagram_content_publish`. Copia su **Identificador de configuración**.
+3. En esa misma página, en **URL de redireccionamiento**, registra la URL de Instagram que ves en Ajustes.
+4. En **Configuración de la app → Básica**, copia el **Identificador de la app** y la **Clave secreta de la app**.
+5. Variables de entorno: `INSTAGRAM_APP_ID` (identificador de la app), `INSTAGRAM_APP_SECRET` (clave secreta) e `INSTAGRAM_CONFIG_ID` (identificador de configuración).
+6. En **Roles de la app → Roles**, añade tu cuenta de Instagram como *Tester de Instagram* y acepta la invitación desde Instagram.
+
+Al pulsar **Conectar**, Meta muestra la pantalla de la configuración: elige tu cuenta de Instagram. El token no caduca.
+
+¿App antigua con *API setup with Instagram login*? Usa su *Instagram app ID/secret* en `INSTAGRAM_APP_ID`/`INSTAGRAM_APP_SECRET` y deja `INSTAGRAM_CONFIG_ID` vacío.
 
 Con tu propia cuenta no hace falta pasar la revisión de Meta. Los Reels y las historias se publican desde la URL pública del vídeo (`APP_URL/files/...`), así que la app debe ser accesible desde internet con HTTPS. En **Publicar** eliges **Reel**, **Historia** o **Ambos**. Las historias admiten hasta 60 s, no muestran el texto ni los hashtags y no llevan stickers ni música (eso solo se añade desde la app de Instagram).
 
