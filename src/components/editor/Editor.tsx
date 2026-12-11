@@ -5,24 +5,28 @@ import { ArrowLeft, Check, Clapperboard, Download, Sparkles, Trash2, Wand2, Zap 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RevivePanel } from "@/components/editor/RevivePanel";
+import { Segmented, Toggle } from "@/components/editor/Segmented";
 import { Timeline } from "@/components/editor/Timeline";
 import { Button, Card, cn, ErrorNote, Field, Input, Progress, StatusBadge } from "@/components/ui";
 import { exportWithFFmpeg } from "@/lib/client/ffmpeg";
 import { api } from "@/lib/client/http";
 import { filmstrip, probeVideo } from "@/lib/client/media";
 import { exportWithRemotion } from "@/lib/client/render";
+import { startRevive } from "@/lib/client/revive";
 import { uploadToBlob } from "@/lib/client/upload";
 import {
   CROP_LABELS,
   CROP_MODES,
   defaultEdit,
   FPS,
-  OUTPUT_HEIGHT,
-  OUTPUT_WIDTH,
   outputFrames,
+  outputSize,
+  sourceTimeAt,
   TEMPLATE_LABELS,
   TEMPLATES,
   type EditState,
+  type Template,
 } from "@/lib/edit";
 import type { ClipDTO } from "@/lib/types";
 import { ClipComposition } from "@/remotion/ClipComposition";
@@ -38,37 +42,6 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 type Cut = { start: number; end: number; reason: string };
-
-function Segmented<T extends string | number>({
-  value,
-  options,
-  onChange,
-  label,
-}: {
-  value: T;
-  options: { value: T; label: string }[];
-  onChange: (v: T) => void;
-  label: string;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl border border-line bg-bg p-1">
-      {options.map((o) => (
-        <button
-          key={String(o.value)}
-          role="radio"
-          aria-checked={value === o.value}
-          onClick={() => onChange(o.value)}
-          className={cn(
-            "min-h-10 rounded-lg px-2 text-xs font-semibold transition sm:text-sm",
-            value === o.value ? "bg-accent text-accent-ink" : "text-muted hover:text-white",
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 export function Editor({ initial }: { initial: ClipDTO }) {
   const router = useRouter();
@@ -144,21 +117,26 @@ export function Editor({ initial }: { initial: ClipDTO }) {
   useEffect(() => {
     const player = playerRef.current;
     if (!player) return;
-    const onFrame = (e: { detail: { frame: number } }) => setPlayhead(edit.trimStart + (e.detail.frame / FPS) * edit.playbackRate);
+    const onFrame = (e: { detail: { frame: number } }) => setPlayhead(sourceTimeAt(edit, e.detail.frame));
     player.addEventListener("frameupdate", onFrame);
     return () => player.removeEventListener("frameupdate", onFrame);
-  }, [edit.trimStart, edit.playbackRate]);
+  }, [edit]);
 
   const update = useCallback((patch: Partial<EditState>) => setEdit((e) => ({ ...e, ...patch })), []);
   const durationInFrames = outputFrames(edit);
+  const size = outputSize(edit);
+  const landscape = size.width > size.height;
+  const isRevive = edit.template === "revive";
   const inputProps = useMemo(
     () => ({ src: clip.sourceUrl, edit, sourceWidth: dims.width, sourceHeight: dims.height }),
     [clip.sourceUrl, edit, dims.width, dims.height],
   );
-  const sourceTimeNow = () => {
-    const frame = playerRef.current?.getCurrentFrame() ?? 0;
-    return edit.trimStart + (frame / FPS) * edit.playbackRate;
-  };
+  const sourceTimeNow = () => sourceTimeAt(edit, playerRef.current?.getCurrentFrame() ?? 0);
+
+  async function chooseTemplate(template: Template) {
+    const start = template === "revive" && !edit.revive ? await startRevive(clip) : null;
+    update({ template, ...start });
+  }
 
   async function runAi(action: "edit" | "cuts" | "copy") {
     setAiBusy(action);
@@ -209,7 +187,7 @@ export function Editor({ initial }: { initial: ClipDTO }) {
           ? await exportWithRemotion(inputProps, (p) => setExporting({ kind, progress: p * 0.85, phase: "Renderizando con Remotion" }), controller.signal)
           : await exportWithFFmpeg(clip.sourceUrl, edit, (p) => setExporting({ kind, progress: p * 0.85, phase: "Codificando con FFmpeg" }));
       setExporting({ kind, progress: 0.85, phase: "Guardando en el servidor" });
-      const processedUrl = await uploadToBlob(blob, `${clip.id}-9x16.mp4`, (p) =>
+      const processedUrl = await uploadToBlob(blob, `${clip.id}-${landscape ? "16x9" : "9x16"}.mp4`, (p) =>
         setExporting({ kind, progress: 0.85 + (p / 100) * 0.15, phase: "Guardando en el servidor" }),
       );
       const { clip: saved } = await api<{ clip: ClipDTO }>(`/api/clips/${clip.id}`, { method: "PATCH", json: { processedUrl, edit } });
@@ -248,15 +226,15 @@ export function Editor({ initial }: { initial: ClipDTO }) {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className="flex min-w-0 flex-col gap-4">
           <Card className="flex justify-center bg-black p-2 md:p-4">
-            <div className="h-[52dvh] md:h-[66vh]" style={{ aspectRatio: "9 / 16" }}>
+            <div className={landscape ? "w-full" : "h-[52dvh] md:h-[66vh]"} style={{ aspectRatio: `${size.width} / ${size.height}` }}>
               <Player
                 ref={playerRef}
                 component={ClipComposition}
                 inputProps={inputProps}
                 durationInFrames={durationInFrames}
                 fps={FPS}
-                compositionWidth={OUTPUT_WIDTH}
-                compositionHeight={OUTPUT_HEIGHT}
+                compositionWidth={size.width}
+                compositionHeight={size.height}
                 style={{ width: "100%", height: "100%", borderRadius: 12, overflow: "hidden" }}
                 controls
                 loop
@@ -332,10 +310,7 @@ export function Editor({ initial }: { initial: ClipDTO }) {
                   options={SPEEDS.map((s) => ({ value: s, label: s === 1 ? "Normal" : `${s}×` }))}
                 />
               </Field>
-              <label className="flex min-h-11 items-center justify-between rounded-xl border border-line bg-bg px-3">
-                <span className="text-sm">Silenciar audio</span>
-                <input type="checkbox" className="size-5 accent-[var(--color-accent)]" checked={edit.muted} onChange={(e) => update({ muted: e.target.checked })} />
-              </label>
+              <Toggle label="Silenciar audio" checked={edit.muted} onChange={(muted) => update({ muted })} />
             </div>
           )}
 
@@ -345,7 +320,7 @@ export function Editor({ initial }: { initial: ClipDTO }) {
                 {TEMPLATES.map((t) => (
                   <button
                     key={t}
-                    onClick={() => update({ template: t })}
+                    onClick={() => chooseTemplate(t)}
                     className={cn(
                       "min-h-14 rounded-xl border px-3 text-sm font-semibold transition",
                       edit.template === t ? "border-accent bg-accent/15 text-accent" : "border-line bg-bg text-muted hover:text-white",
@@ -355,32 +330,37 @@ export function Editor({ initial }: { initial: ClipDTO }) {
                   </button>
                 ))}
               </div>
-              <Field label="Titular">
-                <Input value={edit.headline} maxLength={80} onChange={(e) => update({ headline: e.target.value })} placeholder="Golazo de Martín" />
-              </Field>
-              <Field label="Subtítulo">
-                <Input value={edit.subtitle} maxLength={120} onChange={(e) => update({ subtitle: e.target.value })} placeholder="Minuto 78 · Jornada 12" />
-              </Field>
-              <Field label="Color">
-                <div className="flex flex-wrap items-center gap-2">
-                  {ACCENTS.map((c) => (
-                    <button
-                      key={c}
-                      aria-label={`Color ${c}`}
-                      onClick={() => update({ accentColor: c })}
-                      className={cn("size-9 rounded-full border-2", edit.accentColor === c ? "border-white" : "border-transparent")}
-                      style={{ background: c }}
-                    />
-                  ))}
-                  <input
-                    type="color"
-                    value={edit.accentColor}
-                    onChange={(e) => update({ accentColor: e.target.value })}
-                    className="size-9 cursor-pointer rounded-full border-0 bg-transparent"
-                    aria-label="Color personalizado"
-                  />
-                </div>
-              </Field>
+              {isRevive && edit.revive && <RevivePanel edit={edit} revive={edit.revive} onChange={update} sourceTimeNow={sourceTimeNow} />}
+              {!isRevive && (
+                <>
+                  <Field label="Titular">
+                    <Input value={edit.headline} maxLength={80} onChange={(e) => update({ headline: e.target.value })} placeholder="Golazo de Martín" />
+                  </Field>
+                  <Field label="Subtítulo">
+                    <Input value={edit.subtitle} maxLength={120} onChange={(e) => update({ subtitle: e.target.value })} placeholder="Minuto 78 · Jornada 12" />
+                  </Field>
+                  <Field label="Color">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {ACCENTS.map((c) => (
+                        <button
+                          key={c}
+                          aria-label={`Color ${c}`}
+                          onClick={() => update({ accentColor: c })}
+                          className={cn("size-9 rounded-full border-2", edit.accentColor === c ? "border-white" : "border-transparent")}
+                          style={{ background: c }}
+                        />
+                      ))}
+                      <input
+                        type="color"
+                        value={edit.accentColor}
+                        onChange={(e) => update({ accentColor: e.target.value })}
+                        className="size-9 cursor-pointer rounded-full border-0 bg-transparent"
+                        aria-label="Color personalizado"
+                      />
+                    </div>
+                  </Field>
+                </>
+              )}
             </div>
           )}
 
@@ -423,10 +403,14 @@ export function Editor({ initial }: { initial: ClipDTO }) {
                 <Clapperboard className="size-4" /> Exportar con plantilla (Remotion)
               </Button>
               <p className="-mt-1 text-xs text-muted">Renderiza exactamente la vista previa en tu navegador (WebCodecs).</p>
-              <Button onClick={() => runExport("ffmpeg")} disabled={!!exporting}>
-                <Zap className="size-4" /> Exportación rápida (FFmpeg)
-              </Button>
-              <p className="-mt-1 text-xs text-muted">Recorte, encuadre y velocidad con ffmpeg.wasm, sin textos de plantilla.</p>
+              {!isRevive && (
+                <>
+                  <Button onClick={() => runExport("ffmpeg")} disabled={!!exporting}>
+                    <Zap className="size-4" /> Exportación rápida (FFmpeg)
+                  </Button>
+                  <p className="-mt-1 text-xs text-muted">Recorte, encuadre y velocidad con ffmpeg.wasm, sin textos de plantilla.</p>
+                </>
+              )}
               {exporting && (
                 <div className="space-y-2">
                   <Progress value={exporting.progress} label={exporting.phase} />

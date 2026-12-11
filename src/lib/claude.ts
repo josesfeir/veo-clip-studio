@@ -100,7 +100,8 @@ export function writeCopy(clip: ClipContext, platform: string) {
 }
 
 export const editSuggestionSchema = z.object({
-  template: z.enum(TEMPLATES),
+  // Revive Fútbol pide datos que la IA no conoce (jugador, minuto): se elige a mano.
+  template: z.enum(TEMPLATES).exclude(["revive"]),
   cropMode: z.enum(CROP_MODES),
   slowMotion: z.boolean(),
   headline: z.string(),

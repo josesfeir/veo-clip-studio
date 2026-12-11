@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Card, cn, Empty, ErrorNote, Field, Input, PageHeader, Select, Spinner, StatusBadge, Textarea } from "@/components/ui";
 import { api } from "@/lib/client/http";
+import { outputSeconds } from "@/lib/edit";
 import type { ClipDTO, PublicationDTO, SocialAccountDTO } from "@/lib/types";
 
 /** Igual que en el servidor (lib/social/instagram.ts, que es server-only). */
@@ -73,7 +74,7 @@ export default function PublishPage() {
       .catch((e) => setError(e.message));
   }, [tiktokAccount?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const clipSeconds = clip?.edit ? (clip.edit.trimEnd - clip.edit.trimStart) / clip.edit.playbackRate : null;
+  const clipSeconds = clip?.edit ? outputSeconds(clip.edit) : null;
   const tooLongForTikTok = !!creator && clipSeconds !== null && clipSeconds > creator.max_video_post_duration_sec;
   const tooLongForStory =
     platforms.has("instagram") && instagramFormat !== "reel" && clipSeconds !== null && clipSeconds > STORY_MAX_SECONDS + 0.5;

@@ -20,7 +20,18 @@ Además: **Claude** (Anthropic) sugiere edición, cortes y textos; **Postgres** 
 2. **Editar**: recorta en la línea de tiempo, elige encuadre, velocidad y plantilla; la IA puede proponerlo todo.
 3. **Exportar**: con plantilla (Remotion) o rápida (FFmpeg). El MP4 1080×1920 se guarda en el servidor.
 4. **Revisar**: aprueba o rechaza. Nada se publica sin aprobación.
-5. **Publicar**: elige tus cuentas conectadas, escribe (o genera) el texto y publica o programa.
+5. **Compilar** (opcional): une las jugadas de un jugador con el estilo Revive Fútbol.
+6. **Publicar**: elige tus cuentas conectadas, escribe (o genera) el texto y publica o programa.
+
+## Estilo Revive Fútbol
+
+Compilado de mejores jugadas por jugador, en YouTube 16:9 o vertical 9:16:
+
+1. En el editor de cada clip, elige la plantilla **Revive Fútbol** y pon número, jugador, equipo, colores, tipo de jugada y minuto. La ficha del jugador se recuerda para el siguiente clip.
+2. Los goles llevan rótulo amarillo y **repetición a cámara lenta** (con zoom opcional). Las jugadas de noche se pueden aclarar.
+3. En **Compilado**, los clips aparecen agrupados por número y ordenados por minuto. Ordena, quita los que sobren y exporta: carátula, jugadas con transiciones y cierre. El resultado pasa a **Revisar**.
+
+Los rótulos usan la letra Impact. En dispositivos que no la tienen (Android, Linux) se sustituye por otra: para el resultado original, exporta desde Windows o Mac.
 
 ## Desplegar en EasyPanel
 
@@ -80,11 +91,11 @@ Si Instagram tarda más de unos 30 s en procesar el vídeo, la publicación qued
 server.mjs               # Servidor: Next + vídeos en /files (Content-Length y Range)
 src/
 ├── app/
-│   ├── (studio)/        # Páginas: inicio, importar, clips, editor, revisar, publicar, ajustes
+│   ├── (studio)/        # Páginas: inicio, importar, clips, editor, compilado, revisar, publicar, ajustes
 │   ├── login/
 │   └── api/             # auth, clips, matches, upload, veo, social (OAuth), publications, cron, ia
 ├── components/          # UI, AppShell responsive, editor (Player + Timeline), cuentas sociales
-├── remotion/            # ClipComposition: vídeo 9:16 + plantillas
+├── remotion/            # ClipComposition (vídeo + plantillas) y ReviveComposition (estilo Revive Fútbol)
 ├── lib/
 │   ├── client/          # Navegador: ffmpeg.wasm, render Remotion, subida al servidor, metadatos
 │   ├── db/              # Esquema Drizzle

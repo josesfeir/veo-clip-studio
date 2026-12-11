@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Film, Home, LogOut, Send, Settings, Upload } from "lucide-react";
+import { CheckCircle2, Film, Home, ListVideo, LogOut, Send, Settings, Upload } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -11,6 +11,7 @@ const NAV = [
   { href: "/", label: "Inicio", icon: Home },
   { href: "/import", label: "Importar", icon: Upload },
   { href: "/clips", label: "Clips", icon: Film },
+  { href: "/compilado", label: "Compilado", icon: ListVideo },
   { href: "/review", label: "Revisar", icon: CheckCircle2 },
   { href: "/publish", label: "Publicar", icon: Send },
 ];
@@ -81,7 +82,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </main>
 
         {!inEditor && (
-          <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-panel/95 pt-2 backdrop-blur md:hidden">
+          <nav className="pb-safe fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-line bg-panel/95 pt-2 backdrop-blur md:hidden">
             {NAV.map(({ href, label, icon: Icon }) => (
               <Link
                 key={href}

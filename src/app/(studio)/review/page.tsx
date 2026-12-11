@@ -3,7 +3,7 @@
 import { Check, CheckCircle2, Pencil, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Button, Card, Empty, ErrorNote, PageHeader, Spinner, Textarea } from "@/components/ui";
+import { Button, Card, cn, Empty, ErrorNote, PageHeader, Spinner, Textarea } from "@/components/ui";
 import { api } from "@/lib/client/http";
 import type { ClipDTO } from "@/lib/types";
 
@@ -11,6 +11,7 @@ function ReviewItem({ clip, onDone }: { clip: ClipDTO; onDone: (id: string) => v
   const [notes, setNotes] = useState(clip.reviewNotes ?? "");
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [landscape, setLandscape] = useState(false);
 
   async function review(action: "approve" | "reject") {
     setBusy(action);
@@ -32,7 +33,11 @@ function ReviewItem({ clip, onDone }: { clip: ClipDTO; onDone: (id: string) => v
         controls
         playsInline
         preload="metadata"
-        className="mx-auto aspect-[9/16] w-full max-w-[260px] rounded-xl bg-black object-contain sm:mx-0 sm:w-48"
+        className={cn(
+          "mx-auto w-full rounded-xl bg-black object-contain sm:mx-0",
+          landscape ? "aspect-video sm:w-72" : "aspect-[9/16] max-w-[260px] sm:w-48",
+        )}
+        onLoadedMetadata={(e) => setLandscape(e.currentTarget.videoWidth > e.currentTarget.videoHeight)}
       />
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div>

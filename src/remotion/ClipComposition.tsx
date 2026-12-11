@@ -1,10 +1,11 @@
-import type { CSSProperties } from "react";
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { Video } from "@remotion/media";
 import { FPS, OUTPUT_HEIGHT as H, OUTPUT_WIDTH as W, type EditState } from "@/lib/edit";
+import { boxStyle, coverBox, fitBox } from "@/remotion/framing";
+import { ReviveComposition } from "@/remotion/ReviveComposition";
 
 /**
- * Composición 9:16 (1080x1920) que usan a la vez el <Player> del editor y la
+ * Composición (9:16, o 16:9 con la plantilla Revive Fútbol) que usan a la vez el <Player> del editor y la
  * exportación en el navegador (@remotion/web-renderer): lo que ves es lo que
  * se exporta.
  */
@@ -15,35 +16,12 @@ export type ClipCompositionProps = {
   sourceHeight: number;
 };
 
-type Box = { left: number; top: number; width: number; height: number };
-
-/** Caja que cubre todo el lienzo 9:16, desplazable con `cropX`. */
-function coverBox(aspect: number, cropX: number): Box {
-  let height = H;
-  let width = H * aspect;
-  if (width < W) {
-    width = W;
-    height = W / aspect;
-  }
-  return { width, height, left: -(width - W) * cropX, top: (H - height) / 2 };
+export function ClipComposition(props: ClipCompositionProps) {
+  if (props.edit.template === "revive") return <ReviveComposition plays={[props]} cards={!!props.edit.revive?.cards} />;
+  return <VerticalClip {...props} />;
 }
 
-/** Caja que muestra el vídeo completo dentro del lienzo. */
-function fitBox(aspect: number): Box {
-  let width = W;
-  let height = W / aspect;
-  if (height > H) {
-    height = H;
-    width = H * aspect;
-  }
-  return { width, height, left: (W - width) / 2, top: (H - height) / 2 };
-}
-
-function boxStyle(b: Box, extra?: CSSProperties): CSSProperties {
-  return { position: "absolute", left: b.left, top: b.top, width: b.width, height: b.height, ...extra };
-}
-
-export function ClipComposition({ src, edit, sourceWidth, sourceHeight }: ClipCompositionProps) {
+function VerticalClip({ src, edit, sourceWidth, sourceHeight }: ClipCompositionProps) {
   const aspect = sourceWidth > 0 && sourceHeight > 0 ? sourceWidth / sourceHeight : 16 / 9;
   const trimBefore = Math.round(edit.trimStart * FPS);
   const common = { src, trimBefore, playbackRate: edit.playbackRate, objectFit: "fill" as const };
@@ -51,11 +29,11 @@ export function ClipComposition({ src, edit, sourceWidth, sourceHeight }: ClipCo
   return (
     <AbsoluteFill style={{ backgroundColor: "#000", overflow: "hidden" }}>
       {edit.cropMode === "blur" && (
-        <div style={boxStyle(coverBox(aspect, 0.5), { transform: "scale(1.15)", filter: "blur(36px) brightness(0.65)" })}>
+        <div style={boxStyle(coverBox(aspect, 0.5, W, H), { transform: "scale(1.15)", filter: "blur(36px) brightness(0.65)" })}>
           <Video {...common} muted style={{ width: "100%", height: "100%" }} />
         </div>
       )}
-      <div style={boxStyle(edit.cropMode === "cover" ? coverBox(aspect, edit.cropX) : fitBox(aspect))}>
+      <div style={boxStyle(edit.cropMode === "cover" ? coverBox(aspect, edit.cropX, W, H) : fitBox(aspect, W, H))}>
         <Video {...common} muted={edit.muted} style={{ width: "100%", height: "100%" }} />
       </div>
       {edit.template === "goal" && <GoalOverlay edit={edit} />}

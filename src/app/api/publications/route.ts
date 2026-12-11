@@ -2,6 +2,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { HttpError, json, requireUser, route } from "@/lib/api";
 import { db, schema } from "@/lib/db";
+import { outputSeconds } from "@/lib/edit";
 import { runPublication } from "@/lib/publisher";
 import { STORY_MAX_SECONDS } from "@/lib/social/instagram";
 
@@ -75,7 +76,7 @@ export const POST = route(async (req) => {
   );
 
   if (jobs.some((j) => j.instagramFormat === "story") && clip.edit) {
-    const seconds = (clip.edit.trimEnd - clip.edit.trimStart) / clip.edit.playbackRate;
+    const seconds = outputSeconds(clip.edit);
     if (seconds > STORY_MAX_SECONDS + 0.5) {
       throw new HttpError(400, `Las historias de Instagram admiten hasta ${STORY_MAX_SECONDS} s y este clip dura ${Math.round(seconds)} s`);
     }
