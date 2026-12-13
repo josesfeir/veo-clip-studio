@@ -1,7 +1,7 @@
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { Video } from "@remotion/media";
-import { FPS, OUTPUT_HEIGHT as H, OUTPUT_WIDTH as W, type EditState } from "@/lib/edit";
-import { boxStyle, coverBox, fitBox } from "@/remotion/framing";
+import { FPS, OUTPUT_HEIGHT as H, OUTPUT_WIDTH as W, sourceTimeAt, type EditState } from "@/lib/edit";
+import { boxStyle, coverBox, videoBox } from "@/remotion/framing";
 import { ReviveComposition } from "@/remotion/ReviveComposition";
 
 /**
@@ -22,6 +22,7 @@ export function ClipComposition(props: ClipCompositionProps) {
 }
 
 function VerticalClip({ src, edit, sourceWidth, sourceHeight }: ClipCompositionProps) {
+  const frame = useCurrentFrame();
   const aspect = sourceWidth > 0 && sourceHeight > 0 ? sourceWidth / sourceHeight : 16 / 9;
   const trimBefore = Math.round(edit.trimStart * FPS);
   const common = { src, trimBefore, playbackRate: edit.playbackRate, objectFit: "fill" as const };
@@ -33,7 +34,7 @@ function VerticalClip({ src, edit, sourceWidth, sourceHeight }: ClipCompositionP
           <Video {...common} muted style={{ width: "100%", height: "100%" }} />
         </div>
       )}
-      <div style={boxStyle(edit.cropMode === "cover" ? coverBox(aspect, edit.cropX, W, H) : fitBox(aspect, W, H))}>
+      <div style={boxStyle(videoBox(edit, aspect, sourceTimeAt(edit, frame), W, H))}>
         <Video {...common} muted={edit.muted} style={{ width: "100%", height: "100%" }} />
       </div>
       {edit.template === "goal" && <GoalOverlay edit={edit} />}

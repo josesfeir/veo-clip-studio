@@ -58,9 +58,33 @@ export const editSchema = z.object({
   accentColor: hexColor,
   muted: z.boolean(),
   revive: reviveSchema.optional(),
+  /** Posición de la pelota marcada a mano: segundo del vídeo original y punto (0–1) dentro del fotograma original. */
+  keyframes: z
+    .array(z.object({ t: z.number().min(0), x: z.number().min(0).max(1), y: z.number().min(0).max(1) }))
+    .max(1000)
+    .optional(),
 });
 
 export type EditState = z.infer<typeof editSchema>;
+export type Keyframe = NonNullable<EditState["keyframes"]>[number];
+
+/** Pelota en el segundo `t`: interpolación lineal entre marcas; antes de la primera y después de la última se queda quieta. */
+export function ballAt(keyframes: Keyframe[] | undefined, t: number): { x: number; y: number } | null {
+  if (!keyframes?.length) return null;
+  const next = keyframes.findIndex((k) => k.t >= t);
+  if (next === 0) return keyframes[0];
+  if (next === -1) return keyframes[keyframes.length - 1];
+  const a = keyframes[next - 1];
+  const b = keyframes[next];
+  const f = b.t === a.t ? 0 : (t - a.t) / (b.t - a.t);
+  return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+}
+
+/** Añade o sustituye (si hay otra a menos de un fotograma) la marca del segundo `t`, manteniendo el orden. */
+export function setKeyframe(keyframes: Keyframe[] | undefined, mark: Keyframe): Keyframe[] {
+  const rest = (keyframes ?? []).filter((k) => Math.abs(k.t - mark.t) >= 1 / FPS / 2);
+  return [...rest, mark].sort((a, b) => a.t - b.t);
+}
 
 export const FPS = 30;
 export const OUTPUT_WIDTH = 1080;

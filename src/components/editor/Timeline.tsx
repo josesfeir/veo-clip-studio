@@ -13,6 +13,9 @@ type Props = {
   onChange: (start: number, end: number) => void;
   onMarkStart: () => void;
   onMarkEnd: () => void;
+  /** Segundos con la pelota marcada (◆ bajo la tira). */
+  marks?: number[];
+  onSeekMark?: (t: number) => void;
 };
 
 const MIN_LENGTH = 0.5;
@@ -21,7 +24,7 @@ const MIN_LENGTH = 0.5;
  * Línea de tiempo de recorte (inspirada en react-video-editor): tira de
  * fotogramas, zona seleccionada y dos asas arrastrables con ratón o dedo.
  */
-export function Timeline({ duration, start, end, playhead, frames, onChange, onMarkStart, onMarkEnd }: Props) {
+export function Timeline({ duration, start, end, playhead, frames, onChange, onMarkStart, onMarkEnd, marks = [], onSeekMark }: Props) {
   const barRef = useRef<HTMLDivElement>(null);
   const safeDuration = Math.max(duration, 0.1);
   const pct = (t: number) => `${(Math.min(Math.max(t, 0), safeDuration) / safeDuration) * 100}%`;
@@ -106,6 +109,24 @@ export function Timeline({ duration, start, end, playhead, frames, onChange, onM
           <div className="pointer-events-none absolute inset-y-0 z-20 w-0.5 bg-white" style={{ left: pct(playhead) }} />
         )}
       </div>
+
+      {marks.length > 0 && (
+        <div className="relative mt-1 h-4" aria-label="Marcas de la pelota">
+          {marks.map((t) => (
+            <button
+              key={t}
+              type="button"
+              title={`Pelota en ${formatTime(t)}`}
+              aria-label={`Ir a la marca de ${formatTime(t)}`}
+              onClick={() => onSeekMark?.(t)}
+              className="absolute top-0 -translate-x-1/2 text-[11px] leading-4 text-accent hover:text-white"
+              style={{ left: pct(t) }}
+            >
+              ◆
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Button onClick={() => nudge("start", -0.1)}>Inicio −0,1</Button>

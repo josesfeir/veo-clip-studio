@@ -4,7 +4,7 @@ import { Player, type PlayerRef } from "@remotion/player";
 import { ArrowLeft, Check, Clapperboard, Download, Sparkles, Trash2, Wand2, Zap } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { RevivePanel } from "@/components/editor/RevivePanel";
 import { Segmented, Toggle } from "@/components/editor/Segmented";
 import { Timeline } from "@/components/editor/Timeline";
@@ -16,12 +16,14 @@ import { exportWithRemotion } from "@/lib/client/render";
 import { startRevive } from "@/lib/client/revive";
 import { uploadToBlob } from "@/lib/client/upload";
 import {
+  ballAt,
   CROP_LABELS,
   CROP_MODES,
   defaultEdit,
   FPS,
   outputFrames,
   outputSize,
+  setKeyframe,
   sourceTimeAt,
   TEMPLATE_LABELS,
   TEMPLATES,
@@ -30,6 +32,7 @@ import {
 } from "@/lib/edit";
 import type { ClipDTO } from "@/lib/types";
 import { ClipComposition } from "@/remotion/ClipComposition";
+import { videoBox } from "@/remotion/framing";
 
 const SPEEDS = [0.5, 0.75, 1, 1.5];
 const ACCENTS = ["#22d3ee", "#facc15", "#4ade80", "#f472b6", "#f97316", "#ffffff"];
@@ -62,6 +65,7 @@ export function Editor({ initial }: { initial: ClipDTO }) {
   const [aiBusy, setAiBusy] = useState<string | null>(null);
   const [aiNote, setAiNote] = useState<string | null>(null);
   const [cuts, setCuts] = useState<Cut[]>([]);
+  const [marking, setMarking] = useState(false);
   const [exporting, setExporting] = useState<{ kind: "remotion" | "ffmpeg"; progress: number; phase: string } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const firstRender = useRef(true);
@@ -132,6 +136,35 @@ export function Editor({ initial }: { initial: ClipDTO }) {
     [clip.sourceUrl, edit, dims.width, dims.height],
   );
   const sourceTimeNow = () => sourceTimeAt(edit, playerRef.current?.getCurrentFrame() ?? 0);
+  const aspect = dims.width > 0 && dims.height > 0 ? dims.width / dims.height : 16 / 9;
+  const keyframes = edit.keyframes ?? [];
+  const canMark = !isRevive;
+  const markHere = playhead != null && keyframes.find((k) => Math.abs(k.t - playhead) < 1 / FPS / 2);
+  const ballNow = marking && playhead != null ? ballAt(keyframes, playhead) : null;
+  const boxNow = videoBox(edit, aspect, playhead ?? edit.trimStart, size.width, size.height);
+
+  /** Clic sobre la vista previa: pasa del lienzo 9:16 al punto (0–1) del fotograma original y guarda la marca. */
+  function markBall(e: ReactPointerEvent<HTMLDivElement>) {
+    const player = playerRef.current;
+    if (!player) return;
+    player.pause();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const t = sourceTimeNow();
+    const box = videoBox(edit, aspect, t, size.width, size.height);
+    const cx = ((e.clientX - rect.left) / rect.width) * size.width;
+    const cy = ((e.clientY - rect.top) / rect.height) * size.height;
+    const x = (cx - box.left) / box.width;
+    const y = (cy - box.top) / box.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    update({ keyframes: setKeyframe(edit.keyframes, { t, x, y }) });
+  }
+
+  /** Lleva el Player al segundo `t` del original (solo si cae dentro del recorte). */
+  function seekSource(t: number) {
+    if (t < edit.trimStart || t > edit.trimEnd) return;
+    playerRef.current?.pause();
+    playerRef.current?.seekTo(Math.round(((t - edit.trimStart) / edit.playbackRate) * FPS));
+  }
 
   async function chooseTemplate(template: Template) {
     const start = template === "revive" && !edit.revive ? await startRevive(clip) : null;
@@ -226,7 +259,7 @@ export function Editor({ initial }: { initial: ClipDTO }) {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
         <div className="flex min-w-0 flex-col gap-4">
           <Card className="flex justify-center bg-black p-2 md:p-4">
-            <div className={landscape ? "w-full" : "h-[52dvh] md:h-[66vh]"} style={{ aspectRatio: `${size.width} / ${size.height}` }}>
+            <div className={cn("relative", landscape ? "w-full" : "h-[52dvh] md:h-[66vh]")} style={{ aspectRatio: `${size.width} / ${size.height}` }}>
               <Player
                 ref={playerRef}
                 component={ClipComposition}
@@ -241,6 +274,28 @@ export function Editor({ initial }: { initial: ClipDTO }) {
                 clickToPlay
                 acknowledgeRemotionLicense
               />
+              {marking && canMark && (
+                // Deja libre la franja de abajo para los controles del Player.
+                <div
+                  role="button"
+                  aria-label="Marcar la pelota en este fotograma"
+                  className="absolute inset-x-0 top-0 bottom-12 z-10 cursor-crosshair rounded-t-xl ring-2 ring-inset ring-accent"
+                  onPointerDown={markBall}
+                >
+                  {ballNow && (
+                    <div
+                      className={cn(
+                        "pointer-events-none absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2",
+                        markHere ? "border-accent bg-accent/40" : "border-white/80 border-dashed",
+                      )}
+                      style={{
+                        left: `${((boxNow.left + ballNow.x * boxNow.width) / size.width) * 100}%`,
+                        top: `${((boxNow.top + ballNow.y * boxNow.height) / size.height) * 100}%`,
+                      }}
+                    />
+                  )}
+                </div>
+              )}
             </div>
           </Card>
           <Card>
@@ -250,6 +305,8 @@ export function Editor({ initial }: { initial: ClipDTO }) {
               end={edit.trimEnd}
               playhead={playhead}
               frames={frames}
+              marks={keyframes.map((k) => k.t)}
+              onSeekMark={seekSource}
               onChange={(trimStart, trimEnd) => update({ trimStart, trimEnd })}
               onMarkStart={() => {
                 const t = sourceTimeNow();
@@ -299,7 +356,42 @@ export function Editor({ initial }: { initial: ClipDTO }) {
                     value={edit.cropX}
                     onChange={(e) => update({ cropX: Number(e.target.value) })}
                     className="h-10 w-full"
+                    disabled={keyframes.length > 0}
                   />
+                </Field>
+              )}
+              {canMark && (
+                <Field
+                  label={`Pelota · ${keyframes.length} ${keyframes.length === 1 ? "marca" : "marcas"}`}
+                  hint={
+                    edit.cropMode === "cover"
+                      ? "Pausa, haz clic en la pelota y avanza unos fotogramas. El encuadre la sigue entre marcas."
+                      : "Las marcas se guardan, pero el encuadre solo sigue la pelota en «Recorte 9:16»."
+                  }
+                >
+                  <div className="grid grid-cols-2 gap-2">
+                    <Button variant={marking ? "primary" : undefined} onClick={() => setMarking((m) => !m)} className="col-span-2">
+                      {marking ? "Terminar de marcar" : "Marcar la pelota"}
+                    </Button>
+                    <Button onClick={() => playerRef.current?.seekTo(Math.max(0, (playerRef.current?.getCurrentFrame() ?? 0) - 5))}>
+                      −5 fotogramas
+                    </Button>
+                    <Button onClick={() => playerRef.current?.seekTo(Math.min(durationInFrames - 1, (playerRef.current?.getCurrentFrame() ?? 0) + 5))}>
+                      +5 fotogramas
+                    </Button>
+                    <Button
+                      disabled={!markHere}
+                      onClick={() => markHere && update({ keyframes: keyframes.filter((k) => k !== markHere) })}
+                    >
+                      Borrar esta marca
+                    </Button>
+                    <Button
+                      disabled={!keyframes.length}
+                      onClick={() => confirm("¿Borrar todas las marcas de la pelota?") && update({ keyframes: [] })}
+                    >
+                      Borrar todas
+                    </Button>
+                  </div>
                 </Field>
               )}
               <Field label="Velocidad">
@@ -408,7 +500,10 @@ export function Editor({ initial }: { initial: ClipDTO }) {
                   <Button onClick={() => runExport("ffmpeg")} disabled={!!exporting}>
                     <Zap className="size-4" /> Exportación rápida (FFmpeg)
                   </Button>
-                  <p className="-mt-1 text-xs text-muted">Recorte, encuadre y velocidad con ffmpeg.wasm, sin textos de plantilla.</p>
+                  <p className="-mt-1 text-xs text-muted">
+                    Recorte, encuadre y velocidad con ffmpeg.wasm, sin textos de plantilla
+                    {keyframes.length > 0 && edit.cropMode === "cover" ? " ni seguimiento de la pelota (usa Remotion)" : ""}.
+                  </p>
                 </>
               )}
               {exporting && (
