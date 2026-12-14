@@ -18,6 +18,7 @@ export const FORMATS = ["youtube", "vertical"] as const;
 export type Format = (typeof FORMATS)[number];
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+export const MAX_ZOOM = 3;
 
 /** Datos del estilo Revive Fútbol: quién es, qué jugada es y cómo se repite. */
 export const reviveSchema = z.object({
@@ -60,24 +61,49 @@ export const editSchema = z.object({
   revive: reviveSchema.optional(),
   /** Posición de la pelota marcada a mano: segundo del vídeo original y punto (0–1) dentro del fotograma original. */
   keyframes: z
-    .array(z.object({ t: z.number().min(0), x: z.number().min(0).max(1), y: z.number().min(0).max(1) }))
+    .array(
+      z.object({
+        t: z.number().min(0),
+        x: z.number().min(0).max(1),
+        y: z.number().min(0).max(1),
+        /** Zoom en esa marca (sin él, el zoom general). */
+        zoom: z.number().min(1).max(MAX_ZOOM).optional(),
+      }),
+    )
     .max(1000)
     .optional(),
+  /** Zoom general cuando no hay marcas (1 = sin zoom). */
+  zoom: z.number().min(1).max(MAX_ZOOM).optional(),
 });
 
 export type EditState = z.infer<typeof editSchema>;
 export type Keyframe = NonNullable<EditState["keyframes"]>[number];
 
-/** Pelota en el segundo `t`: interpolación lineal entre marcas; antes de la primera y después de la última se queda quieta. */
-export function ballAt(keyframes: Keyframe[] | undefined, t: number): { x: number; y: number } | null {
+/**
+ * Pelota y zoom en el segundo `t`: interpolación lineal entre marcas; antes de la primera y
+ * después de la última se quedan quietos. `baseZoom` cubre las marcas sin zoom propio.
+ */
+export function ballAt(
+  keyframes: Keyframe[] | undefined,
+  t: number,
+  baseZoom = 1,
+): { x: number; y: number; zoom: number } | null {
   if (!keyframes?.length) return null;
+  const full = (k: Keyframe) => ({ x: k.x, y: k.y, zoom: k.zoom ?? baseZoom });
   const next = keyframes.findIndex((k) => k.t >= t);
-  if (next === 0) return keyframes[0];
-  if (next === -1) return keyframes[keyframes.length - 1];
-  const a = keyframes[next - 1];
-  const b = keyframes[next];
-  const f = b.t === a.t ? 0 : (t - a.t) / (b.t - a.t);
-  return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+  if (next === 0) return full(keyframes[0]);
+  if (next === -1) return full(keyframes[keyframes.length - 1]);
+  const a = full(keyframes[next - 1]);
+  const b = full(keyframes[next]);
+  const ta = keyframes[next - 1].t;
+  const tb = keyframes[next].t;
+  const f = tb === ta ? 0 : (t - ta) / (tb - ta);
+  return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, zoom: a.zoom + (b.zoom - a.zoom) * f };
+}
+
+/** Zoom que se ve en el segundo `t` del original. */
+export function zoomAt(edit: EditState, t: number): number {
+  return ballAt(edit.keyframes, t, edit.zoom ?? 1)?.zoom ?? edit.zoom ?? 1;
 }
 
 /** Añade o sustituye (si hay otra a menos de un fotograma) la marca del segundo `t`, manteniendo el orden. */

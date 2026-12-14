@@ -23,8 +23,10 @@ import {
   FPS,
   outputFrames,
   outputSize,
+  MAX_ZOOM,
   setKeyframe,
   sourceTimeAt,
+  zoomAt,
   TEMPLATE_LABELS,
   TEMPLATES,
   type EditState,
@@ -142,6 +144,7 @@ export function Editor({ initial }: { initial: ClipDTO }) {
   const markHere = playhead != null && keyframes.find((k) => Math.abs(k.t - playhead) < 1 / FPS / 2);
   const ballNow = marking && playhead != null ? ballAt(keyframes, playhead) : null;
   const boxNow = videoBox(edit, aspect, playhead ?? edit.trimStart, size.width, size.height);
+  const zoomNow = zoomAt(edit, playhead ?? edit.trimStart);
 
   /** Clic sobre la vista previa: pasa del lienzo 9:16 al punto (0–1) del fotograma original y guarda la marca. */
   function markBall(e: ReactPointerEvent<HTMLDivElement>) {
@@ -156,7 +159,16 @@ export function Editor({ initial }: { initial: ClipDTO }) {
     const x = (cx - box.left) / box.width;
     const y = (cy - box.top) / box.height;
     if (x < 0 || x > 1 || y < 0 || y > 1) return;
-    update({ keyframes: setKeyframe(edit.keyframes, { t, x, y }) });
+    update({ keyframes: setKeyframe(edit.keyframes, { t, x, y, zoom: zoomAt(edit, t) }) });
+  }
+
+  /** Zoom: sin marcas es general; con marcas se guarda en la marca de este fotograma (la crea si no hay). */
+  function setZoom(zoom: number) {
+    if (!keyframes.length) return update({ zoom });
+    playerRef.current?.pause();
+    const t = sourceTimeNow();
+    const ball = ballAt(keyframes, t, edit.zoom ?? 1)!;
+    update({ keyframes: setKeyframe(keyframes, { t, x: ball.x, y: ball.y, zoom }) });
   }
 
   /** Lleva el Player al segundo `t` del original (solo si cae dentro del recorte). */
@@ -362,7 +374,28 @@ export function Editor({ initial }: { initial: ClipDTO }) {
               )}
               {canMark && (
                 <Field
-                  label={`Pelota · ${keyframes.length} ${keyframes.length === 1 ? "marca" : "marcas"}`}
+                  label={`Zoom · ${zoomNow.toFixed(1).replace(".", ",")}×`}
+                  hint={
+                    keyframes.length
+                      ? "Se guarda en la marca de este fotograma: el zoom cambia suavemente entre marcas."
+                      : "Acerca el vídeo. Con marcas de la pelota, cada marca puede tener su propio zoom."
+                  }
+                >
+                  <input
+                    type="range"
+                    min={1}
+                    max={MAX_ZOOM}
+                    step={0.05}
+                    value={zoomNow}
+                    onChange={(e) => setZoom(Number(e.target.value))}
+                    className="h-10 w-full"
+                    aria-label="Zoom"
+                  />
+                </Field>
+              )}
+              {canMark && (
+                <Field
+                  label={`Pelota ·${keyframes.length} ${keyframes.length === 1 ? "marca" : "marcas"}`}
                   hint={
                     edit.cropMode === "cover"
                       ? "Pausa, haz clic en la pelota y avanza unos fotogramas. El encuadre la sigue entre marcas."
@@ -502,7 +535,7 @@ export function Editor({ initial }: { initial: ClipDTO }) {
                   </Button>
                   <p className="-mt-1 text-xs text-muted">
                     Recorte, encuadre y velocidad con ffmpeg.wasm, sin textos de plantilla
-                    {keyframes.length > 0 && edit.cropMode === "cover" ? " ni seguimiento de la pelota (usa Remotion)" : ""}.
+                    {keyframes.length > 0 || (edit.zoom ?? 1) > 1 ? " ni zoom ni seguimiento de la pelota (usa Remotion)" : ""}.
                   </p>
                 </>
               )}
