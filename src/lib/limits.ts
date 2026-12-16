@@ -1,8 +1,10 @@
 /**
- * Tamaño máximo de un vídeo importado o subido. Un partido completo ocupa
- * varios GB y llenaría el disco del servidor; los highlights pesan unos pocos
- * MB, así que 300 MB sobra para clips (y es el límite de Instagram para Reels).
+ * Tamaño máximo de un vídeo importado o subido: 4 GB, para poder recortar
+ * clips de un partido completo (rugby, fútbol…). Ojo con el disco del servidor.
  */
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024 * 1024;
+
+/** Tamaño máximo de un clip exportado: es el límite de Instagram para Reels. */
 export const MAX_VIDEO_BYTES = 300 * 1024 * 1024;
 
 export function formatBytes(bytes: number): string {
@@ -12,5 +14,4 @@ export function formatBytes(bytes: number): string {
 }
 
 export const TOO_BIG_MESSAGE =
-  `El vídeo supera ${formatBytes(MAX_VIDEO_BYTES)}: probablemente es el partido completo. ` +
-  "Elige un highlight o recórtalo antes de subirlo.";
+  `El vídeo supera ${formatBytes(MAX_UPLOAD_BYTES)}. ` + "Recórtalo o comprímelo antes de subirlo.";

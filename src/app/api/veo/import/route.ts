@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { HttpError, json, requireUser, route } from "@/lib/api";
-import { MAX_VIDEO_BYTES, TOO_BIG_MESSAGE } from "@/lib/limits";
+import { MAX_UPLOAD_BYTES, TOO_BIG_MESSAGE } from "@/lib/limits";
 import { newKey, saveStream } from "@/lib/storage";
 
 export const runtime = "nodejs";
@@ -24,7 +24,7 @@ export const POST = route(async (req) => {
     await res.body.cancel();
     throw new HttpError(400, `El enlace no es un vídeo (${type})`);
   }
-  if (Number(res.headers.get("content-length") ?? 0) > MAX_VIDEO_BYTES) {
+  if (Number(res.headers.get("content-length") ?? 0) > MAX_UPLOAD_BYTES) {
     await res.body.cancel();
     throw new HttpError(413, TOO_BIG_MESSAGE);
   }

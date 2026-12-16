@@ -6,7 +6,7 @@ import { dirname, resolve, sep } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { HttpError } from "@/lib/api";
-import { MAX_VIDEO_BYTES, TOO_BIG_MESSAGE } from "@/lib/limits";
+import { MAX_UPLOAD_BYTES, TOO_BIG_MESSAGE } from "@/lib/limits";
 import { appUrl } from "@/lib/social/common";
 
 /**
@@ -59,7 +59,7 @@ export function newKey(userId: string, filename: string): string {
  * final, para que nunca quede servido un archivo a medias; si pasa del límite,
  * se corta y se borra.
  */
-export async function saveStream(key: string, body: ReadableStream<Uint8Array>, maxBytes = MAX_VIDEO_BYTES) {
+export async function saveStream(key: string, body: ReadableStream<Uint8Array>, maxBytes = MAX_UPLOAD_BYTES) {
   const target = pathForKey(key);
   const tmp = `${target}.part-${randomBytes(4).toString("hex")}`;
   await mkdir(dirname(target), { recursive: true });

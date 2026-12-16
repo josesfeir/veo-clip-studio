@@ -84,7 +84,7 @@ const app = next({ dev, hostname, port });
 const handle = app.getRequestHandler();
 await app.prepare();
 
-createServer((req, res) => {
+const server = createServer((req, res) => {
   const pathname = (req.url ?? "/").split("?")[0];
   if (pathname.startsWith("/files/") && (req.method === "GET" || req.method === "HEAD")) {
     serveFile(req, res, pathname).catch((err) => {
@@ -95,6 +95,9 @@ createServer((req, res) => {
     return;
   }
   handle(req, res);
-}).listen(port, hostname, () => {
+});
+// Node corta por defecto las peticiones de más de 5 min: una subida de 4 GB tarda más.
+server.requestTimeout = 0;
+server.listen(port, hostname, () => {
   console.log(`> Veo Clip Studio en http://${hostname}:${port}${dev ? " (desarrollo)" : ""}`);
 });
