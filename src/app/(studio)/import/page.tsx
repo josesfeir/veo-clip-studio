@@ -7,7 +7,7 @@ import { Button, Card, cn, ErrorNote, Field, Input, PageHeader, Progress, Select
 import { api } from "@/lib/client/http";
 import { probeVideo } from "@/lib/client/media";
 import { uploadToBlob } from "@/lib/client/upload";
-import { formatBytes, MAX_VIDEO_BYTES, TOO_BIG_MESSAGE } from "@/lib/limits";
+import { formatBytes, MAX_UPLOAD_BYTES, TOO_BIG_MESSAGE } from "@/lib/limits";
 import type { ClipDTO, MatchDTO } from "@/lib/types";
 
 type Job = {
@@ -135,7 +135,7 @@ function UploadTab({ matchId }: { matchId: string }) {
     for (const file of Array.from(files)) {
       if (!file.type.startsWith("video/")) continue;
       const key = `${file.name}-${Date.now()}-${Math.random()}`;
-      if (file.size > MAX_VIDEO_BYTES) {
+      if (file.size > MAX_UPLOAD_BYTES) {
         setJobs((js) => [{ key, name: `${file.name} (${formatBytes(file.size)})`, progress: 0, state: "error", error: TOO_BIG_MESSAGE }, ...js]);
         continue;
       }
@@ -183,7 +183,7 @@ function UploadTab({ matchId }: { matchId: string }) {
       >
         <Upload className="size-8 text-accent" />
         <span className="font-semibold">Arrastra vídeos o toca para elegirlos</span>
-        <span className="text-sm text-muted">MP4, MOV o WebM · hasta {formatBytes(MAX_VIDEO_BYTES)} por vídeo · se guardan en el servidor</span>
+        <span className="text-sm text-muted">MP4, MOV o WebM · hasta {formatBytes(MAX_UPLOAD_BYTES)} por vídeo · se guardan en el servidor</span>
       </button>
       <input
         ref={inputRef}
@@ -354,7 +354,7 @@ function VeoTab({ matchId }: { matchId: string }) {
             <ul className="mt-3 divide-y divide-line">
               {result.videos.map((v, i) => {
                 const job = jobFor(v.url);
-                const tooBig = !!v.size && v.size > MAX_VIDEO_BYTES;
+                const tooBig = !!v.size && v.size > MAX_UPLOAD_BYTES;
                 return (
                   <li key={v.url} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center">
                     <VeoPreview url={v.url} />

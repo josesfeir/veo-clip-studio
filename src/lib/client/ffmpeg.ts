@@ -2,6 +2,10 @@
 
 import type { FFmpeg } from "@ffmpeg/ffmpeg";
 import { CROP_MODES, FPS, OUTPUT_HEIGHT as H, OUTPUT_WIDTH as W, type EditState } from "@/lib/edit";
+import { formatBytes } from "@/lib/limits";
+
+/** shortcut: tope práctico de memoria de ffmpeg.wasm; si se pasa a núcleo multihilo/WASM64, revisarlo. */
+const MAX_FFMPEG_BYTES = 1.5 * 1024 * 1024 * 1024;
 
 /**
  * FFmpeg en el navegador (ffmpeg.wasm, núcleo monohilo: no exige cabeceras
@@ -85,6 +89,11 @@ export async function exportWithFFmpeg(
   ffmpeg.on("log", log);
 
   try {
+    // ffmpeg.wasm carga el vídeo entero en la memoria del navegador.
+    const size = Number((await fetch(src, { method: "HEAD" })).headers.get("content-length") ?? 0);
+    if (size > MAX_FFMPEG_BYTES) {
+      throw new Error(`El vídeo original pesa ${formatBytes(size)}: es demasiado para la exportación rápida. Usa «Exportar con plantilla (Remotion)».`);
+    }
     await ffmpeg.writeFile("input", await fetchFile(src));
     const duration = Math.max(0.1, edit.trimEnd - edit.trimStart);
     const args = [
