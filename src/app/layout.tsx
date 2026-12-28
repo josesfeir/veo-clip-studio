@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: { default: "Veo Clip Studio", template: "%s · Veo Clip Studio" },
-  description: "Importa clips de Veo, edítalos en vertical 9:16 y publícalos en TikTok, Instagram y YouTube.",
+  description: "Importa clips de Veo, edítalos en vertical 9:16 y publícalos en TikTok, Instagram, Facebook y YouTube.",
   icons: { icon: "/icon.svg" },
 };
 

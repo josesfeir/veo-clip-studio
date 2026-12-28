@@ -2,7 +2,7 @@
   "name": "veo-clip-studio",
   "version": "2.0.0",
   "private": true,
-  "description": "Veo Clip Studio: importa clips de Veo, edítalos en 9:16 con Remotion + FFmpeg y publícalos directamente en TikTok, Instagram y YouTube. Se despliega con Docker (EasyPanel).",
+  "description": "Veo Clip Studio: importa clips de Veo, edítalos en 9:16 con Remotion + FFmpeg y publícalos directamente en TikTok, Instagram, Facebook y YouTube. Se despliega con Docker (EasyPanel).",
   "scripts": {
     "predev": "node scripts/copy-ffmpeg.mjs",
     "dev": "node server.mjs --dev",

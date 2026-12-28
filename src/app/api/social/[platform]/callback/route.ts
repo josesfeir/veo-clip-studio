@@ -32,9 +32,9 @@ export async function GET(req: Request, { params }: Ctx) {
       return back({ error: "La conexión caducó o no es válida. Vuelve a intentarlo." });
     }
 
-    const account = await providers[platform].exchangeCode(code, req);
-    await saveAccount(userId, platform, account);
-    return back({ connected: `${providers[platform].label}: ${account.name}` });
+    const accounts = [await providers[platform].exchangeCode(code, req)].flat();
+    for (const account of accounts) await saveAccount(userId, platform, account);
+    return back({ connected: `${providers[platform].label}: ${accounts.map((a) => a.name).join(", ")}` });
   } catch (err) {
     return back({ error: err instanceof Error ? err.message : "No se pudo conectar la cuenta" });
   }

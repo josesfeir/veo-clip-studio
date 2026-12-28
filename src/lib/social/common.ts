@@ -1,7 +1,7 @@
 import "server-only";
 import { HttpError } from "@/lib/api";
 
-export const PLATFORMS = ["youtube", "tiktok", "instagram"] as const;
+export const PLATFORMS = ["youtube", "tiktok", "instagram", "facebook"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
 export function isPlatform(value: string): value is Platform {
@@ -52,6 +52,7 @@ export type PublishInput = {
     tiktokAllowComments?: boolean;
     youtubeVisibility?: "public" | "unlisted" | "private";
     instagramFormat?: "reel" | "story";
+    facebookFormat?: "reel" | "story";
   };
 };
 

@@ -6,21 +6,60 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, Card, cn, Empty, ErrorNote, Field, Input, PageHeader, Select, Spinner, StatusBadge, Textarea } from "@/components/ui";
 import { api } from "@/lib/client/http";
 import { outputSeconds } from "@/lib/edit";
+import { FACEBOOK_REEL_MAX_SECONDS, FACEBOOK_REEL_MIN_SECONDS } from "@/lib/limits";
 import type { ClipDTO, PublicationDTO, SocialAccountDTO } from "@/lib/types";
 
 /** Igual que en el servidor (lib/social/instagram.ts, que es server-only). */
 const STORY_MAX_SECONDS = 60;
 
+type Format = "reel" | "story" | "both";
 type Row = { publication: PublicationDTO; clipTitle: string; thumbnailUrl: string | null };
 type CreatorInfo = { creator_nickname: string; privacy_level_options: string[]; max_video_post_duration_sec: number; comment_disabled: boolean };
 
-const PLATFORM_LABEL: Record<string, string> = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram" };
+const PLATFORM_LABEL: Record<string, string> = { tiktok: "TikTok", youtube: "YouTube", instagram: "Instagram", facebook: "Facebook" };
 const PRIVACY_LABEL: Record<string, string> = {
   PUBLIC_TO_EVERYONE: "Pública",
   FOLLOWER_OF_CREATOR: "Seguidores",
   MUTUAL_FOLLOW_FRIENDS: "Amigos",
   SELF_ONLY: "Solo yo",
 };
+
+function FormatPicker({ value, onChange }: { value: Format; onChange: (format: Format) => void }) {
+  return (
+    <Field label="Formato" hint="Las historias no muestran el texto ni los hashtags y desaparecen a las 24 h.">
+      <div className="grid grid-cols-3 gap-1 rounded-lg border border-line bg-panel p-1">
+        {(
+          [
+            ["reel", "Reel"],
+            ["story", "Historia"],
+            ["both", "Ambos"],
+          ] as const
+        ).map(([option, label]) => (
+          <button
+            key={option}
+            type="button"
+            onClick={() => onChange(option)}
+            aria-pressed={value === option}
+            className={cn(
+              "rounded-md px-2 py-1.5 text-sm font-semibold transition",
+              value === option ? "bg-accent text-accent-ink" : "text-muted hover:text-white",
+            )}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </Field>
+  );
+}
+
+function StoryTooLong({ seconds }: { seconds: number }) {
+  return (
+    <p className="text-xs text-red-300">
+      Las historias admiten hasta {STORY_MAX_SECONDS} s y este clip dura {Math.round(seconds)} s. Recórtalo en el editor o publícalo como Reel.
+    </p>
+  );
+}
 
 export default function PublishPage() {
   const [clips, setClips] = useState<ClipDTO[] | null>(null);
@@ -36,7 +75,8 @@ export default function PublishPage() {
   const [tiktokComments, setTiktokComments] = useState(false);
   const [creator, setCreator] = useState<CreatorInfo | null>(null);
   const [youtubeVisibility, setYoutubeVisibility] = useState("public");
-  const [instagramFormat, setInstagramFormat] = useState<"reel" | "story" | "both">("reel");
+  const [instagramFormat, setInstagramFormat] = useState<Format>("reel");
+  const [facebookFormat, setFacebookFormat] = useState<Format>("reel");
   const [busy, setBusy] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,10 +116,16 @@ export default function PublishPage() {
 
   const clipSeconds = clip?.edit ? outputSeconds(clip.edit) : null;
   const tooLongForTikTok = !!creator && clipSeconds !== null && clipSeconds > creator.max_video_post_duration_sec;
+  const overStoryLimit = clipSeconds !== null && clipSeconds > STORY_MAX_SECONDS + 0.5;
   const tooLongForStory =
-    platforms.has("instagram") && instagramFormat !== "reel" && clipSeconds !== null && clipSeconds > STORY_MAX_SECONDS + 0.5;
+    overStoryLimit && ((platforms.has("instagram") && instagramFormat !== "reel") || (platforms.has("facebook") && facebookFormat !== "reel"));
+  const badFacebookReel =
+    platforms.has("facebook") &&
+    facebookFormat !== "story" &&
+    clipSeconds !== null &&
+    (clipSeconds < FACEBOOK_REEL_MIN_SECONDS || clipSeconds > FACEBOOK_REEL_MAX_SECONDS + 0.5);
 
-  // Mientras Instagram o TikTok procesan un vídeo, se revisa cada 15 s para terminar de publicarlo.
+  // Mientras Instagram, Facebook o TikTok procesan un vídeo, se revisa cada 15 s para terminar de publicarlo.
   const anyProcessing = history.some(({ publication: p }) => p.status === "processing");
   useEffect(() => {
     if (!anyProcessing) return;
@@ -123,6 +169,7 @@ export default function PublishPage() {
           tiktokAllowComments: tiktokComments,
           youtubeVisibility,
           instagramFormat,
+          facebookFormat,
         },
       });
       const failed = r.publications.filter((p) => p.status === "error");
@@ -155,6 +202,7 @@ export default function PublishPage() {
     platforms.has("youtube") && title.trim().length < 2 && "pon un título para YouTube",
     tooLongForTikTok && "el clip es demasiado largo para tu cuenta de TikTok",
     tooLongForStory && "el clip dura más de 60 s: elige Reel en lugar de Historia",
+    badFacebookReel && `los Reels de Facebook duran entre ${FACEBOOK_REEL_MIN_SECONDS} y ${FACEBOOK_REEL_MAX_SECONDS} s`,
   ].filter((m): m is string => !!m);
   const canPublish = missing.length === 0;
 
@@ -219,7 +267,7 @@ export default function PublishPage() {
                 )}
               </Field>
 
-              <Field label="Título" hint="YouTube lo exige (2-100 caracteres). En TikTok e Instagram se usa el texto.">
+              <Field label="Título" hint="YouTube lo exige (2-100 caracteres). En las demás redes se usa el texto.">
                 <Input value={title} maxLength={100} onChange={(e) => setTitle(e.target.value)} />
               </Field>
               <Field label="Texto de la publicación">
@@ -233,7 +281,7 @@ export default function PublishPage() {
         </Card>
 
         <Card className="flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start">
-          <Field label="Programar (opcional)" hint="Vacío = publicar ahora. YouTube lo programa él mismo; TikTok e Instagram los publica la app.">
+          <Field label="Programar (opcional)" hint="Vacío = publicar ahora. YouTube lo programa él mismo; en las demás redes lo publica la app.">
             <Input type="datetime-local" value={schedule} onChange={(e) => setSchedule(e.target.value)} />
           </Field>
 
@@ -278,33 +326,19 @@ export default function PublishPage() {
           {platforms.has("instagram") && (
             <div className="space-y-3 rounded-xl border border-line bg-bg p-3">
               <p className="text-sm font-semibold">Instagram</p>
-              <Field label="Formato" hint="Las historias no muestran el texto ni los hashtags y desaparecen a las 24 h.">
-                <div className="grid grid-cols-3 gap-1 rounded-lg border border-line bg-panel p-1">
-                  {(
-                    [
-                      ["reel", "Reel"],
-                      ["story", "Historia"],
-                      ["both", "Ambos"],
-                    ] as const
-                  ).map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      onClick={() => setInstagramFormat(value)}
-                      aria-pressed={instagramFormat === value}
-                      className={cn(
-                        "rounded-md px-2 py-1.5 text-sm font-semibold transition",
-                        instagramFormat === value ? "bg-accent text-accent-ink" : "text-muted hover:text-white",
-                      )}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </Field>
-              {tooLongForStory && (
+              <FormatPicker value={instagramFormat} onChange={setInstagramFormat} />
+              {overStoryLimit && instagramFormat !== "reel" && <StoryTooLong seconds={clipSeconds} />}
+            </div>
+          )}
+
+          {platforms.has("facebook") && (
+            <div className="space-y-3 rounded-xl border border-line bg-bg p-3">
+              <p className="text-sm font-semibold">Facebook</p>
+              <FormatPicker value={facebookFormat} onChange={setFacebookFormat} />
+              {overStoryLimit && facebookFormat !== "reel" && <StoryTooLong seconds={clipSeconds} />}
+              {badFacebookReel && (
                 <p className="text-xs text-red-300">
-                  Las historias admiten hasta {STORY_MAX_SECONDS} s y este clip dura {Math.round(clipSeconds ?? 0)} s. Recórtalo en el editor o publícalo como Reel.
+                  Los Reels de Facebook duran entre {FACEBOOK_REEL_MIN_SECONDS} y {FACEBOOK_REEL_MAX_SECONDS} s y este clip dura {Math.round(clipSeconds)} s.
                 </p>
               )}
             </div>
@@ -342,7 +376,11 @@ export default function PublishPage() {
                 <p className="truncate text-sm font-medium">{clipTitle}</p>
                 <p className="truncate text-xs text-muted">
                   {PLATFORM_LABEL[p.platform] ?? p.platform}
-                  {p.platform === "instagram" ? (p.options?.instagramFormat === "story" ? " (historia)" : " (Reel)") : ""} · {p.accountName} · {new Date(p.scheduledAt ?? p.createdAt).toLocaleString("es")}
+                  {p.platform === "instagram" || p.platform === "facebook"
+                    ? (p.options?.instagramFormat ?? p.options?.facebookFormat) === "story"
+                      ? " (historia)"
+                      : " (Reel)"
+                    : ""} · {p.accountName} · {new Date(p.scheduledAt ?? p.createdAt).toLocaleString("es")}
                 </p>
                 {p.errorMessage && <p className="line-clamp-2 text-xs text-red-300">{p.errorMessage}</p>}
               </div>

@@ -12,7 +12,7 @@ const STEPS = [
   { href: "/import", icon: Upload, title: "1. Importa", text: "Sube archivos o trae clips desde Veo (Playwright)." },
   { href: "/clips", icon: Scissors, title: "2. Edita", text: "Recorta y encuadra en 9:16 con Remotion y FFmpeg." },
   { href: "/review", icon: CheckCircle2, title: "3. Revisa", text: "Aprueba o rechaza cada exportación." },
-  { href: "/publish", icon: Send, title: "4. Publica", text: "Directo a TikTok, Instagram y YouTube." },
+  { href: "/publish", icon: Send, title: "4. Publica", text: "Directo a TikTok, Instagram, Facebook y YouTube." },
 ];
 
 export default function Dashboard() {

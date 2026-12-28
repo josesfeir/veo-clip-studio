@@ -4,6 +4,7 @@ import { db, schema } from "@/lib/db";
 import type { Publication, SocialAccount } from "@/lib/db/schema";
 import type { Platform } from "@/lib/social/common";
 import { providers, validAccessToken } from "@/lib/social";
+import { checkVideo } from "@/lib/social/facebook";
 import { checkContainer } from "@/lib/social/instagram";
 import { fetchStatus } from "@/lib/social/tiktok";
 import { readOwnFile } from "@/lib/storage";
@@ -89,7 +90,7 @@ const STUCK_AFTER_MS = 15 * 60_000; // muy por encima de lo que tarda cualquier 
 
 /**
  * Si una función se cortó a medias (tiempo agotado), su publicación queda en
- * "sending" para siempre. Las de Instagram con contenedor ya creado vuelven a
+ * "sending" para siempre. Las de Instagram y Facebook ya enviadas vuelven a
  * "processing" para terminarlas; el resto pasa a error en lugar de reintentarse
  * solas, porque la subida pudo haber llegado a la red y se duplicaría.
  */
@@ -102,15 +103,15 @@ async function recoverStuck(ownerId?: string) {
   await db()
     .update(schema.publications)
     .set({ status: "processing" })
-    .where(and(stuck, eq(schema.publications.platform, "instagram"), isNotNull(schema.publications.externalPostId)));
+    .where(and(stuck, inArray(schema.publications.platform, ["instagram", "facebook"]), isNotNull(schema.publications.externalPostId)));
   await db()
     .update(schema.publications)
     .set({ status: "error", errorMessage: "La publicación se interrumpió. Comprueba en la red si llegó a publicarse antes de reintentarlo." })
     .where(stuck);
 }
 
-/** Termina una publicación de Instagram cuyo vídeo aún se estaba procesando. */
-async function finishInstagram(publication: Publication, account: SocialAccount) {
+/** Termina una publicación de Instagram o Facebook cuyo vídeo aún se estaba procesando. */
+async function finishMeta(publication: Publication, account: SocialAccount) {
   // Se reclama para que el cron y la página no la publiquen dos veces.
   const [claimed] = await db()
     .update(schema.publications)
@@ -119,7 +120,11 @@ async function finishInstagram(publication: Publication, account: SocialAccount)
     .returning();
   if (!claimed?.externalPostId) return;
   try {
-    const result = await checkContainer(await validAccessToken(account), account.externalId, claimed.externalPostId);
+    const token = await validAccessToken(account);
+    const result =
+      claimed.platform === "facebook"
+        ? await checkVideo(token, account.externalId, claimed.externalPostId, claimed.options?.facebookFormat === "story")
+        : await checkContainer(token, account.externalId, claimed.externalPostId);
     if (!result) {
       await db().update(schema.publications).set({ status: "processing" }).where(eq(schema.publications.id, claimed.id));
       return;
@@ -137,7 +142,7 @@ async function finishInstagram(publication: Publication, account: SocialAccount)
   }
 }
 
-/** Publica lo programado que ya toca y termina los vídeos de TikTok e Instagram en proceso. */
+/** Publica lo programado que ya toca y termina los vídeos de TikTok, Instagram y Facebook en proceso. */
 export async function runDuePublications(ownerId?: string, limit = 5) {
   await recoverStuck(ownerId);
 
@@ -162,15 +167,15 @@ export async function runDuePublications(ownerId?: string, limit = 5) {
     .where(
       and(
         eq(schema.publications.status, "processing"),
-        inArray(schema.publications.platform, ["tiktok", "instagram"]),
+        inArray(schema.publications.platform, ["tiktok", "instagram", "facebook"]),
         ownerId ? eq(schema.publications.ownerId, ownerId) : undefined,
       ),
     )
     .limit(10);
   for (const { publication, account } of processing) {
     if (!publication.externalPostId) continue;
-    if (publication.platform === "instagram") {
-      await finishInstagram(publication, account);
+    if (publication.platform !== "tiktok") {
+      await finishMeta(publication, account);
       continue;
     }
     try {

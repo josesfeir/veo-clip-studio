@@ -3,6 +3,7 @@ import { z } from "zod";
 import { HttpError, json, requireUser, route } from "@/lib/api";
 import { db, schema } from "@/lib/db";
 import { outputSeconds } from "@/lib/edit";
+import { FACEBOOK_REEL_MAX_SECONDS, FACEBOOK_REEL_MIN_SECONDS } from "@/lib/limits";
 import { runPublication } from "@/lib/publisher";
 import { STORY_MAX_SECONDS } from "@/lib/social/instagram";
 
@@ -36,13 +37,14 @@ const body = z.object({
   tiktokAllowComments: z.boolean().optional(),
   youtubeVisibility: z.enum(["public", "unlisted", "private"]).optional(),
   instagramFormat: z.enum(["reel", "story", "both"]).default("reel"),
+  facebookFormat: z.enum(["reel", "story", "both"]).default("reel"),
 });
 
 /**
  * Publica (o programa) un clip aprobado en las cuentas elegidas.
  * - Sin fecha: se publica ahora.
  * - YouTube con fecha: se sube ya y YouTube lo publica a esa hora (publishAt).
- * - TikTok/Instagram con fecha: se guarda y lo publica el cron (/api/cron/publish).
+ * - TikTok/Instagram/Facebook con fecha: se guarda y lo publica el cron (/api/cron/publish).
  */
 export const POST = route(async (req) => {
   const userId = await requireUser();
@@ -66,24 +68,32 @@ export const POST = route(async (req) => {
   const scheduledAt = input.scheduledAt ? new Date(input.scheduledAt) : null;
   if (scheduledAt && scheduledAt.getTime() < Date.now() - 60_000) throw new HttpError(400, "La fecha programada ya pasó");
 
-  // Cada cuenta de Instagram puede llevar un Reel, una historia o ambos.
-  const igFormats: ("reel" | "story")[] = input.instagramFormat === "both" ? ["reel", "story"] : [input.instagramFormat];
-  type Job = { account: (typeof accounts)[number]; instagramFormat?: "reel" | "story" };
-  const jobs = accounts.flatMap((account): Job[] =>
-    account.platform === "instagram"
-      ? igFormats.map((format) => ({ account, instagramFormat: format }))
-      : [{ account, instagramFormat: undefined }],
-  );
+  // Cada cuenta de Instagram o Facebook puede llevar un Reel, una historia o ambos.
+  type Job = { account: (typeof accounts)[number]; format?: "reel" | "story" };
+  const jobs = accounts.flatMap((account): Job[] => {
+    if (account.platform !== "instagram" && account.platform !== "facebook") return [{ account }];
+    const chosen = account.platform === "instagram" ? input.instagramFormat : input.facebookFormat;
+    return chosen === "both" ? [{ account, format: "reel" }, { account, format: "story" }] : [{ account, format: chosen }];
+  });
 
-  if (jobs.some((j) => j.instagramFormat === "story") && clip.edit) {
+  if (clip.edit) {
     const seconds = outputSeconds(clip.edit);
-    if (seconds > STORY_MAX_SECONDS + 0.5) {
-      throw new HttpError(400, `Las historias de Instagram admiten hasta ${STORY_MAX_SECONDS} s y este clip dura ${Math.round(seconds)} s`);
+    if (jobs.some((j) => j.format === "story") && seconds > STORY_MAX_SECONDS + 0.5) {
+      throw new HttpError(400, `Las historias admiten hasta ${STORY_MAX_SECONDS} s y este clip dura ${Math.round(seconds)} s`);
+    }
+    if (
+      jobs.some((j) => j.account.platform === "facebook" && j.format === "reel") &&
+      (seconds < FACEBOOK_REEL_MIN_SECONDS || seconds > FACEBOOK_REEL_MAX_SECONDS + 0.5)
+    ) {
+      throw new HttpError(
+        400,
+        `Los Reels de Facebook duran entre ${FACEBOOK_REEL_MIN_SECONDS} y ${FACEBOOK_REEL_MAX_SECONDS} s y este clip dura ${Math.round(seconds)} s`,
+      );
     }
   }
 
   const results = [];
-  for (const { account, instagramFormat } of jobs) {
+  for (const { account, format } of jobs) {
     const [pub] = await db()
       .insert(schema.publications)
       .values({
@@ -99,7 +109,8 @@ export const POST = route(async (req) => {
           tiktokMode: input.tiktokMode,
           tiktokAllowComments: input.tiktokAllowComments,
           youtubeVisibility: input.youtubeVisibility,
-          instagramFormat,
+          instagramFormat: account.platform === "instagram" ? format : undefined,
+          facebookFormat: account.platform === "facebook" ? format : undefined,
         },
         scheduledAt,
         status: "scheduled",

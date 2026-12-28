@@ -10,6 +10,7 @@ const GUIDE: Record<PlatformStatusDTO["platform"], { portal: string; url: string
   youtube: { portal: "Google Cloud Console", url: "https://console.cloud.google.com/apis/credentials" },
   tiktok: { portal: "TikTok for Developers", url: "https://developers.tiktok.com/apps" },
   instagram: { portal: "Meta for Developers", url: "https://developers.facebook.com/apps" },
+  facebook: { portal: "Meta for Developers", url: "https://developers.facebook.com/apps" },
 };
 
 function CopyText({ text }: { text: string }) {
@@ -26,7 +27,7 @@ function CopyText({ text }: { text: string }) {
   );
 }
 
-/** Conexión directa (OAuth) con YouTube, TikTok e Instagram. */
+/** Conexión directa (OAuth) con YouTube, TikTok, Instagram y Facebook. */
 export function SocialAccountsCard() {
   const [accounts, setAccounts] = useState<SocialAccountDTO[] | null>(null);
   const [platforms, setPlatforms] = useState<PlatformStatusDTO[]>([]);
@@ -71,7 +72,7 @@ export function SocialAccountsCard() {
       {!accounts ? (
         <Spinner className="mt-4" />
       ) : (
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
+        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {platforms.map((p) => {
             const connected = accounts.filter((a) => a.platform === p.platform);
             return (

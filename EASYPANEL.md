@@ -30,9 +30,10 @@ La app corre en un solo contenedor Docker. Los vídeos se guardan en un volumen 
    INSTAGRAM_APP_ID=...
    INSTAGRAM_APP_SECRET=...
    INSTAGRAM_CONFIG_ID=...
+   FACEBOOK_CONFIG_ID=...
    ```
 
-   Una variable por línea. Si aún no tienes las claves de una red, no pongas sus líneas. Para Instagram, mira el README (sección Instagram).
+   Una variable por línea. Si aún no tienes las claves de una red, no pongas sus líneas. Para Instagram y Facebook, mira sus secciones del README.
 
    Si quieres conservar la misma sesión y las cuentas conectadas de antes, copia `AUTH_SECRET` y `ENCRYPTION_KEY` de Vercel tal cual (los tokens de las redes están cifrados con `ENCRYPTION_KEY`).
 
@@ -45,6 +46,7 @@ El dominio cambia, así que en cada portal de desarrolladores añade las URL nue
 - YouTube (Google Cloud → Credenciales): `https://TU-DOMINIO/api/social/youtube/callback`
 - TikTok (Login Kit): `https://TU-DOMINIO/api/social/tiktok/callback`
 - Instagram (API setup with Unified login → URL de redireccionamiento): `https://TU-DOMINIO/api/social/instagram/callback`
+- Facebook (Inicio de sesión con Facebook para empresas → Configuración → URI de redireccionamiento): `https://TU-DOMINIO/api/social/facebook/callback`
 
 Instagram descarga los vídeos desde `https://TU-DOMINIO/files/...`, así que el dominio debe ser público y con HTTPS válido.
 
@@ -52,7 +54,7 @@ Instagram descarga los vídeos desde `https://TU-DOMINIO/files/...`, así que el
 
 - **Ajustes → Servicios**: todo en verde (Postgres, dominio, almacenamiento, cifrado, Claude, publicaciones programadas).
 - **Importar** un vídeo pequeño y abrirlo en el editor.
-- Las publicaciones programadas de TikTok e Instagram se revisan solas cada 5 minutos (`CRON_INTERVAL_MINUTES` para cambiarlo).
+- Las publicaciones programadas de TikTok, Instagram y Facebook se revisan solas cada 5 minutos (`CRON_INTERVAL_MINUTES` para cambiarlo).
 
 ## Notas
 

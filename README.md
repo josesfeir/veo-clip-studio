@@ -1,6 +1,6 @@
 # Veo Clip Studio
 
-Aplicación privada para **importar clips de partidos de Veo, editarlos en vertical 9:16, revisarlos y publicarlos directamente** en TikTok, Instagram y YouTube. Es una sola app Next.js que se despliega con **Docker en EasyPanel** (o cualquier servidor), responsive (móvil, tablet y escritorio), y se configura entera desde el navegador.
+Aplicación privada para **importar clips de partidos de Veo, editarlos en vertical 9:16, revisarlos y publicarlos directamente** en TikTok, Instagram, Facebook y YouTube. Es una sola app Next.js que se despliega con **Docker en EasyPanel** (o cualquier servidor), responsive (móvil, tablet y escritorio), y se configura entera desde el navegador.
 
 ## En qué se basa
 
@@ -80,10 +80,21 @@ Con tu propia cuenta no hace falta pasar la revisión de Meta. Los Reels y las h
 
 Si Instagram tarda más de unos 30 s en procesar el vídeo, la publicación queda como **Procesando** y se termina sola: la página Publicar lo revisa cada 15 s mientras está abierta, y también el programador interno.
 
+### Facebook (página de negocio)
+
+Publica Reels e historias en tus **páginas** (Facebook no permite publicar en perfiles personales). Usa la misma app de Meta que Instagram, con el inicio de sesión unificado:
+
+1. En tu app de Meta, añade el caso de uso para **administrar páginas** y los permisos `pages_show_list`, `pages_read_engagement`, `pages_manage_posts` y `business_management`.
+2. En **Inicio de sesión con Facebook para empresas → Configuraciones**, crea una configuración con *Token de acceso de usuario del sistema* (caducidad *Nunca*), el activo **Páginas** y esos permisos. Copia su **Identificador de configuración** en `FACEBOOK_CONFIG_ID`.
+3. Registra como URI de redireccionamiento la URL de Facebook que ves en Ajustes.
+4. En **Ajustes → Redes sociales → Conectar Facebook**, marca tu página. Si marcas varias, se conectan todas.
+
+Los Reels duran entre 3 y 90 s y las historias hasta 60 s. Facebook admite 30 Reels por API cada 24 h y página.
+
 ## Publicaciones programadas
 
 - **YouTube**: el vídeo se sube al momento y YouTube lo publica a la hora elegida.
-- **TikTok e Instagram**: la app los publica cuando llega la hora. La propia app lo revisa cada 5 minutos (`src/instrumentation.ts`; cámbialo con `CRON_INTERVAL_MINUTES`) y también al abrir la página **Publicar**.
+- **TikTok, Instagram y Facebook**: la app los publica cuando llega la hora. La propia app lo revisa cada 5 minutos (`src/instrumentation.ts`; cámbialo con `CRON_INTERVAL_MINUTES`) y también al abrir la página **Publicar**.
 
 ## Estructura
 
@@ -99,7 +110,7 @@ src/
 ├── lib/
 │   ├── client/          # Navegador: ffmpeg.wasm, render Remotion, subida al servidor, metadatos
 │   ├── db/              # Esquema Drizzle
-│   ├── social/          # YouTube, TikTok e Instagram: OAuth, renovación de tokens y publicación
+│   ├── social/          # YouTube, TikTok, Instagram y Facebook: OAuth, renovación de tokens y publicación
 │   ├── storage.ts       # Vídeos en disco (STORAGE_DIR) servidos en /files
 │   ├── publisher.ts     # Publica, programa y revisa el estado de cada publicación
 │   ├── veo.ts           # Playwright

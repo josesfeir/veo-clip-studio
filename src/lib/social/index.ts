@@ -5,6 +5,7 @@ import { decrypt, encrypt } from "@/lib/crypto";
 import { db, schema } from "@/lib/db";
 import type { SocialAccount } from "@/lib/db/schema";
 import type { ConnectedAccount, Platform, PublishInput, PublishResult, RefreshedToken } from "@/lib/social/common";
+import * as facebook from "@/lib/social/facebook";
 import * as instagram from "@/lib/social/instagram";
 import * as tiktok from "@/lib/social/tiktok";
 import * as youtube from "@/lib/social/youtube";
@@ -13,7 +14,8 @@ type Provider = {
   label: string;
   envVars: string[];
   authorizeUrl(state: string, req: Request): string;
-  exchangeCode(code: string, req: Request): Promise<ConnectedAccount>;
+  /** Facebook devuelve varias: una por cada página marcada. */
+  exchangeCode(code: string, req: Request): Promise<ConnectedAccount | ConnectedAccount[]>;
   refresh(token: string): Promise<RefreshedToken>;
   publish(input: PublishInput): Promise<PublishResult>;
 };
@@ -22,6 +24,7 @@ export const providers: Record<Platform, Provider> = {
   youtube: { label: "YouTube", envVars: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"], ...youtube },
   tiktok: { label: "TikTok", envVars: ["TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET"], ...tiktok },
   instagram: { label: "Instagram", envVars: ["INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET"], ...instagram },
+  facebook: { label: "Facebook", envVars: ["INSTAGRAM_APP_ID", "INSTAGRAM_APP_SECRET", "FACEBOOK_CONFIG_ID"], ...facebook },
 };
 
 export function isConfigured(platform: Platform) {

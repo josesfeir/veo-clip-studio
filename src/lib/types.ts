@@ -38,13 +38,13 @@ export type PublicationDTO = {
   scheduledAt: string | null;
   externalUrl: string | null;
   errorMessage: string | null;
-  options: { instagramFormat?: "reel" | "story" } | null;
+  options: { instagramFormat?: "reel" | "story"; facebookFormat?: "reel" | "story" } | null;
   createdAt: string;
 };
 
 export type SocialAccountDTO = {
   id: string;
-  platform: "youtube" | "tiktok" | "instagram";
+  platform: "youtube" | "tiktok" | "instagram" | "facebook";
   name: string;
   avatarUrl: string | null;
   expiresAt: string | null;

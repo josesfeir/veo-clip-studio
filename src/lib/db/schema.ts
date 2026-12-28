@@ -66,7 +66,7 @@ export const clips = pgTable("clips", {
 });
 
 /**
- * Cuentas de redes sociales conectadas por OAuth (YouTube, TikTok, Instagram).
+ * Cuentas de redes sociales conectadas por OAuth (YouTube, TikTok, Instagram, Facebook).
  * Los tokens se guardan cifrados con AES-GCM (ENCRYPTION_KEY).
  */
 export const socialAccounts = pgTable(
@@ -76,7 +76,7 @@ export const socialAccounts = pgTable(
     ownerId: uuid("owner_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    platform: text("platform").notNull(), // youtube | tiktok | instagram
+    platform: text("platform").notNull(), // youtube | tiktok | instagram | facebook
     externalId: text("external_id").notNull(),
     name: text("name").notNull(),
     avatarUrl: text("avatar_url"),
@@ -104,7 +104,7 @@ export const publications = pgTable("publications", {
     .references(() => clips.id, { onDelete: "cascade" }),
   accountId: text("account_id").notNull(),
   accountName: text("account_name"),
-  platform: text("platform").notNull(), // youtube | tiktok | instagram
+  platform: text("platform").notNull(), // youtube | tiktok | instagram | facebook
   title: text("title"),
   content: text("content").notNull(),
   options: jsonb("options").$type<PublishOptions>(),
@@ -122,6 +122,7 @@ export type PublishOptions = {
   tiktokAllowComments?: boolean;
   youtubeVisibility?: "public" | "unlisted" | "private";
   instagramFormat?: "reel" | "story";
+  facebookFormat?: "reel" | "story";
 };
 
 /** Sesión de navegador de Veo (cookies de Playwright), cifrada con AES-GCM. */
