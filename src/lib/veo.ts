@@ -39,6 +39,7 @@ async function withContext<T>(
   try {
     const context = await browser.newContext({
       storageState: state,
+      locale: "es-ES", // Veo traduce los nombres de los clips ("Gol", "Tiro a puerta")
       userAgent:
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36",
       viewport: { width: 1366, height: 900 },
@@ -119,10 +120,21 @@ export async function probeSize(url: string): Promise<number | null> {
 
 const MP4_RE = /https:\/\/[^\s"'<>\\]+?\.mp4(\?[^\s"'<>\\]*)?/gi;
 
+/** Título de un highlight de Veo: su comentario o, si no tiene, sus etiquetas ("Gol"). */
+function highlightTitle(obj: Record<string, unknown>): string | null {
+  if (!Array.isArray(obj.tags) || !Array.isArray(obj.videos)) return null;
+  if (typeof obj.comment === "string" && obj.comment.trim()) return obj.comment.trim().slice(0, 100);
+  const names = obj.tags.map((t) => (t as { name?: unknown } | null)?.name).filter((n) => typeof n === "string" && n);
+  return names.join(" · ") || null;
+}
+
 /** Busca enlaces MP4 (y un título cercano) dentro de cualquier JSON. */
-function collectFromJson(value: unknown, out: Map<string, VeoVideo>, title: string | null = null) {
+export function collectFromJson(value: unknown, out: Map<string, VeoVideo>, title: string | null = null) {
   if (typeof value === "string") {
-    for (const m of value.matchAll(MP4_RE)) if (!out.has(m[0])) out.set(m[0], { url: m[0], title });
+    for (const [url] of value.matchAll(MP4_RE)) {
+      // El MP4 puede haberse visto antes en la red, todavía sin título.
+      if (!out.get(url)?.title) out.set(url, { url, title });
+    }
     return;
   }
   if (Array.isArray(value)) {
@@ -132,6 +144,7 @@ function collectFromJson(value: unknown, out: Map<string, VeoVideo>, title: stri
   if (value && typeof value === "object") {
     const obj = value as Record<string, unknown>;
     const localTitle =
+      highlightTitle(obj) ||
       (typeof obj.title === "string" && obj.title) ||
       (typeof obj.name === "string" && obj.name) ||
       (typeof obj.tag === "string" && obj.tag) ||
@@ -187,7 +200,7 @@ export async function scanVeoPage(rawUrl: string, state?: StorageState) {
       }
     }
 
-    const pageTitle = (await page.title()) || null;
+    const pageTitle = (await page.title()).replace(/^Veo \| /, "") || null;
     const loggedOut = /login|signin|auth/i.test(new URL(page.url()).pathname);
     return {
       pageTitle,
